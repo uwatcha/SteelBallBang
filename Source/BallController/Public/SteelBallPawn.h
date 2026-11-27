@@ -101,6 +101,20 @@ private:
 	
 	// [Claude] ワールドの重力を切り、DataAsset の GravityZ を毎フレーム加速度として加える (鉄球だけの重力)
 	void ApplyGravity() const;
+	
+	// [Claude] 死んでいるか。死んだ後も鉄球は消さずに落とし続け、リスポーンのときに GameMode が消す
+	bool bIsDead = false;
+	
+	// [Claude] DataAsset の DeathCameraTurnSpeed
+	UPROPERTY(VisibleAnywhere, Category="Parameter|FromTuningData")
+	float DeathCameraTurnSpeed = 8.f;
+	
+	// [Claude] 死んだときに鉄球から切り離して、その場に残したカメラ
+	UPROPERTY()
+	TObjectPtr<class UCameraComponent> DeathCamera;
+	
+	// [Claude] 残したカメラを、落ちていく鉄球の方へ向ける
+	void UpdateDeathCamera(float DeltaTime) const;
 
 	
 protected:
@@ -129,9 +143,13 @@ public:
 	/// [Claude] 今の速度の上限 (MaxSpeed * MaxSpeedRate)
 	float GetCurrentMaxSpeed() const { return MaxSpeed * MaxSpeedRate; }
 	
+	// [Claude] 死ぬ。カメラをその場に残し、鉄球は操作できないまま落ち続ける（消すのはリスポーンのとき）
 	void Die();
 	
+	// [Claude] 死んでいるか
+	bool IsDead() const { return bIsDead; }
+	
 	// [Claude] World Settings の Kill Z より下に落ちた（または Kill Z Volume に入った）ときにエンジンが呼ぶ。
-	// 標準では Destroy するだけなので、Die() してから GameMode にリスポーンを頼む
+	// 標準では Destroy するだけなので、Die() してから GameMode にリスポーンを頼む。死んだ後に呼ばれても何もしない
 	virtual void FellOutOfWorld(const UDamageType& DmgType) override;
 };

@@ -108,6 +108,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera", meta=(UIMin=0, ClampMin=0, UIMax=10000, ClampMax=10000, Units="cm"))
 	float CameraArmLength = 0.f;
 	
+	// [Claude] 死んだときにその場に残したカメラが、落ちていく鉄球の方へ向きを変える速さ。0 なら補間せず毎フレームぴったり向ける
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera", meta=(UIMin=0, ClampMin=0, UIMax=30))
+	float DeathCameraTurnSpeed = 8.f;
+	
 	// ===== Gimmick|Bumper : バンパー [Claude] =====
 	
 	// バンパーに当たった鉄球を、バンパーの中心から外向きに弾き飛ばす速さ (cm/s)。鉄球の重さに関係なくこの速さになる

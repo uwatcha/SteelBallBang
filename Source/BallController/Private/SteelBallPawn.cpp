@@ -8,6 +8,7 @@
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h" // [Claude] ApplyBallSize
 #include "GameFramework/SpringArmComponent.h" // [Claude] ApplyCameraArmLength
+#include "Camera/CameraComponent.h" // [Claude] Die のカメラ
 
 #include "Engine/LocalPlayer.h"
 #include "BallLog.h"
@@ -70,6 +71,7 @@ void ASteelBallPawn::ApplyTuningData()
 	DampType = TuningData->DampType;
 	GroundCheckMargin = TuningData->GroundCheckMargin; // [Claude]
 	GravityZ = TuningData->GravityZ; // [Claude]
+	DeathCameraTurnSpeed = TuningData->DeathCameraTurnSpeed; // [Claude]
 	ApplySphereMeshMass();
 	ApplyBallSize();        // [Claude]
 	ApplyCameraArmLength(); // [Claude]
@@ -129,6 +131,7 @@ void ASteelBallPawn::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 	
 	ApplyGravity(); // [Claude]
+	UpdateDeathCamera(DeltaTime); // [Claude]
 	
 #if WITH_EDITOR
 	// エディタではプレイ中にDataAssetを編集しても即反映されるよう、毎フレームコピーする
@@ -158,6 +161,9 @@ void ASteelBallPawn::Tick(float DeltaTime)
  */
 void ASteelBallPawn::Move(const FVector2D& InputVector) const
 {
+	// [Claude] 死んでいる間は操作できない
+	if (bIsDead) return;
+	
 	// コントローラーの取得に失敗した時の処理
 	if (Controller == nullptr)
 	{
@@ -249,17 +255,41 @@ void ASteelBallPawn::ApplyGravity() const
 
 void ASteelBallPawn::Die()
 {
+	// [Claude] ここから Die() の終わりまで Claude が書き直し
+	if (bIsDead) return;
+	bIsDead = true;
 	// 呼ばれたことを画面に3秒だけ表示する
-	if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor::Red, TEXT("IA_DebugKill: Die"));
-	APlayerController* PC = Cast<APlayerController>(Controller);
-	this->Destroy();
+	if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor::Red, TEXT("Die"));
 	SB_LOG(LogTemp, Display, TEXT("DIE!!"));
+	
+	// カメラを SpringArm から外して、今の位置と向きのまま空中に残す。
+	// 鉄球は消さないので、View Target は鉄球のまま、このカメラの映像になる
+	DeathCamera = FindComponentByClass<UCameraComponent>();
+	if (DeathCamera)
+	{
+		DeathCamera->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+		// コントローラーの向きに合わせる設定がオンだと向きを変えられないので切る（新しい鉄球には影響しない）
+		DeathCamera->bUsePawnControlRotation = false;
+	}
+	// 鉄球は物理と Tick（重力）をそのまま動かして落とし続ける。操作の力だけ Move() で止める
+}
+
+void ASteelBallPawn::UpdateDeathCamera(float DeltaTime) const
+{
+	if (!bIsDead || DeathCamera == nullptr || SphereMesh == nullptr) return;
+	const FVector CameraLocation = DeathCamera->GetComponentLocation();
+	const FRotator Target = (SphereMesh->GetComponentLocation() - CameraLocation).Rotation();
+	const FRotator NewRotation = DeathCameraTurnSpeed > 0.f
+		? FMath::RInterpTo(DeathCamera->GetComponentRotation(), Target, DeltaTime, DeathCameraTurnSpeed)
+		: Target;
+	DeathCamera->SetWorldRotation(NewRotation);
 }
 
 // [Claude] ここから
 void ASteelBallPawn::FellOutOfWorld(const UDamageType& DmgType)
 {
-	// Die() で Destroy すると Controller が外れるので、先に覚えておく
+	// 死んだ後も落ち続けるので、何度も呼ばれる。2回目以降は何もしない
+	if (bIsDead) return;
 	AController* DeadController = Controller;
 	Die();
 	if (ABallGameMode* GameMode = GetWorld()->GetAuthGameMode<ABallGameMode>())

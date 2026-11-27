@@ -22,11 +22,11 @@ bool ABallGameMode::RespawnPlayer(AController* AController)
 		return false;
 	}
 	
-	// レベル中にSteelBallが生存していれば、先に死ぬ処理を呼び出す。
-	// Kill済み（Pawnがいない）の場合はそのまま復活させる。
-	if (ASteelBallPawn* SteelBallPawn = Cast<ASteelBallPawn>(AController->GetPawn()))
+	// [Claude] 古い鉄球（生きていても、死んで落ちている途中でも）を消してから復活させる。
+	// Die() は鉄球を消さなくなったので、ここで消す
+	if (APawn* OldPawn = AController->GetPawn())
 	{
-		SteelBallPawn->Die();
+		OldPawn->Destroy();
 	}
 	
 	// GameModeが再スタートさせる
@@ -53,8 +53,10 @@ void ABallGameMode::RequestRespawn(AController* Controller)
 	GetWorldTimerManager().SetTimer(RespawnTimer, FTimerDelegate::CreateWeakLambda(this, [this, WeakController]()
 	{
 		AController* C = WeakController.Get();
-		// 待っている間にワープなどで復活していたら何もしない
-		if (C == nullptr || C->GetPawn() != nullptr) return;
+		// 待っている間にワープなどで復活していたら何もしない（死んで落ちている鉄球なら復活させる）
+		if (C == nullptr) return;
+		const ASteelBallPawn* Ball = Cast<ASteelBallPawn>(C->GetPawn());
+		if (Ball != nullptr && !Ball->IsDead()) return;
 		RespawnPlayer(C);
 	}), FMath::Max(RespawnDelay, 0.01f), false);
 }
