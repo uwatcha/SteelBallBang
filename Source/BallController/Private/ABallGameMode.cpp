@@ -4,6 +4,9 @@
 #include "SteelBallPawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "BallLog.h"
+#include "EngineUtils.h"                // [Claude] TActorIterator
+#include "GameFramework/PlayerStart.h" // [Claude]
+#include "BallCheckpoint.h"             // [Claude]
 
 class ASteelBallPawn;
 
@@ -27,6 +30,58 @@ bool ABallGameMode::RespawnPlayer(AController* AController)
 	}
 	
 	// GameModeが再スタートさせる
-	this->RestartPlayer(AController);
+	// [Claude] 今のチェックポイントがあればそこで、なければ最初の PlayerStart で復活させる
+	if (APlayerStart* Checkpoint = CurrentCheckpoint.Get())
+	{
+		this->RestartPlayerAtPlayerStart(AController, Checkpoint);
+	}
+	else
+	{
+		this->RestartPlayer(AController);
+	}
 	return true;
 }
+
+// [Claude] ここから
+APlayerStart* ABallGameMode::GetCurrentCheckpoint() const { return CurrentCheckpoint.Get(); }
+void ABallGameMode::SetCurrentCheckpoint(APlayerStart* Checkpoint) { CurrentCheckpoint = Checkpoint; }
+
+void ABallGameMode::RequestRespawn(AController* Controller)
+{
+	if (Controller == nullptr) return;
+	TWeakObjectPtr<AController> WeakController = Controller;
+	GetWorldTimerManager().SetTimer(RespawnTimer, FTimerDelegate::CreateWeakLambda(this, [this, WeakController]()
+	{
+		AController* C = WeakController.Get();
+		// 待っている間にワープなどで復活していたら何もしない
+		if (C == nullptr || C->GetPawn() != nullptr) return;
+		RespawnPlayer(C);
+	}), FMath::Max(RespawnDelay, 0.01f), false);
+}
+
+bool ABallGameMode::WarpToRoom(AController* Controller, FName RoomTag)
+{
+	for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
+	{
+		if (It->PlayerStartTag == RoomTag)
+		{
+			CurrentCheckpoint = *It;
+			GetWorldTimerManager().ClearTimer(RespawnTimer);
+			if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::Green, FString::Printf(TEXT("Warp: %s"), *RoomTag.ToString()));
+			return RespawnPlayer(Controller);
+		}
+	}
+	if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor::Red, FString::Printf(TEXT("Warp: Player Start Tag が %s の PlayerStart がありません"), *RoomTag.ToString()));
+	return false;
+}
+
+AActor* ABallGameMode::ChoosePlayerStart_Implementation(AController* Player)
+{
+	if (APlayerStart* Checkpoint = CurrentCheckpoint.Get()) return Checkpoint;
+	for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
+	{
+		if (!It->IsA<ABallCheckpoint>()) return *It;
+	}
+	return Super::ChoosePlayerStart_Implementation(Player);
+}
+// [Claude] ここまで

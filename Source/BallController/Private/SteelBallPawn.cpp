@@ -11,6 +11,7 @@
 
 #include "Engine/LocalPlayer.h"
 #include "BallLog.h"
+#include "ABallGameMode.h" // [Claude] FellOutOfWorld
 
 /* StudyMemo ===============
 キー入力
@@ -254,6 +255,19 @@ void ASteelBallPawn::Die()
 	this->Destroy();
 	SB_LOG(LogTemp, Display, TEXT("DIE!!"));
 }
+
+// [Claude] ここから
+void ASteelBallPawn::FellOutOfWorld(const UDamageType& DmgType)
+{
+	// Die() で Destroy すると Controller が外れるので、先に覚えておく
+	AController* DeadController = Controller;
+	Die();
+	if (ABallGameMode* GameMode = GetWorld()->GetAuthGameMode<ABallGameMode>())
+	{
+		GameMode->RequestRespawn(DeadController);
+	}
+}
+// [Claude] ここまで
 
 FVector2D ASteelBallPawn::RemoveAccelerationAtMaxSpeed(FVector2D InputVector) const
 {

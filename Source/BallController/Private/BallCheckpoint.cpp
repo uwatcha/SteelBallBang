@@ -1,0 +1,50 @@
+// Author: Claude（ファイル全体を Claude が実装。README.md「実装者の記録」参照）
+
+#include "BallCheckpoint.h"
+
+#include "ABallGameMode.h"
+#include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+
+ABallCheckpoint::ABallCheckpoint(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	PrimaryActorTick.bCanEverTick = true;
+	// 鉄球が通るたびに処理が重くならないよう、10回/秒で十分
+	PrimaryActorTick.TickInterval = 0.1f;
+
+	RoomArea = CreateDefaultSubobject<UBoxComponent>(TEXT("RoomArea"));
+	RoomArea->SetupAttachment(GetCapsuleComponent());
+	// 標準の部屋（4000 x 4000、壁の高さ 400）を覆う大きさ。PlayerStart の位置が部屋の中心・床の少し上の想定
+	RoomArea->SetBoxExtent(FVector(2000.f, 2000.f, 400.f));
+	RoomArea->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	RoomArea->SetGenerateOverlapEvents(false);
+	RoomArea->SetHiddenInGame(true);
+	RoomArea->ShapeColor = FColor::Green;
+}
+
+void ABallCheckpoint::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	const APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (Pawn == nullptr) return;
+
+	ABallGameMode* GameMode = GetWorld()->GetAuthGameMode<ABallGameMode>();
+	if (GameMode == nullptr || GameMode->GetCurrentCheckpoint() == this) return;
+
+	// 鉄球の位置を箱のローカル座標に直して、箱の中か調べる（箱が回転・拡大されていても正しく見られる）
+	const FVector Local = RoomArea->GetComponentTransform().InverseTransformPosition(Pawn->GetActorLocation());
+	const FVector Extent = RoomArea->GetUnscaledBoxExtent();
+	if (FMath::Abs(Local.X) <= Extent.X && FMath::Abs(Local.Y) <= Extent.Y && FMath::Abs(Local.Z) <= Extent.Z)
+	{
+		GameMode->SetCurrentCheckpoint(this);
+		if (bShowMessage && GEngine)
+		{
+			GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::Green,
+				FString::Printf(TEXT("Checkpoint: %s"), *PlayerStartTag.ToString()));
+		}
+	}
+}

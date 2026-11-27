@@ -130,4 +130,8 @@ public:
 	float GetCurrentMaxSpeed() const { return MaxSpeed * MaxSpeedRate; }
 	
 	void Die();
+	
+	// [Claude] World Settings の Kill Z より下に落ちた（または Kill Z Volume に入った）ときにエンジンが呼ぶ。
+	// 標準では Destroy するだけなので、Die() してから GameMode にリスポーンを頼む
+	virtual void FellOutOfWorld(const UDamageType& DmgType) override;
 };
