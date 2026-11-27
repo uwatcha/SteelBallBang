@@ -15,6 +15,8 @@ class UMaterialInstanceDynamic;
 class ABallDoor;
 class UDynamicMeshComponent;
 class UDynamicMesh;
+class UChildActorComponent;
+class UBoxComponent;
 
 // 壁の面（アクターのローカル座標で見た向き）
 UENUM(BlueprintType)
@@ -94,8 +96,15 @@ public:
 	ABallRoom();
 
 	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	// チェックポイントの位置と向きを、Checkpoint Opening Index 番目の穴（扉・通路）を通ったすぐ内側に合わせる
+	UFUNCTION(CallInEditor, Category="Room|Checkpoint")
+	void SetCheckpointToOpening();
 
 protected:
+	virtual void BeginPlay() override;
+
 	// ===== 寸法（既定値が全部屋の標準。変えたい部屋だけ詳細パネルで上書きする） =====
 
 	// 部屋の大きさ (cm)。X = 赤い矢印方向、Y = 緑の矢印方向。壁の中心線どうしの距離
@@ -150,6 +159,51 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Room|FloorHoles", meta=(ClampMin="1", ClampMax="32"))
 	int32 HoleCornerSegments = 8;
 
+	// ===== チェックポイント（死んだらここで復活。部屋に入るとここが今のチェックポイントになる） =====
+
+	// オンなら、この部屋にチェックポイント（BallCheckpoint）を置く
+	UPROPERTY(EditAnywhere, Category="Room|Checkpoint")
+	bool bCheckpoint = true;
+
+	// 部屋の名前（A, B, C …）。チェックポイントの Player Start Tag になり、Shift + このキーでワープできる
+	UPROPERTY(EditAnywhere, Category="Room|Checkpoint", meta=(EditCondition="bCheckpoint"))
+	FName RoomTag;
+
+	// チェックポイントの位置 (cm)。部屋の中心から見た X, Y（坂の部屋でも、始点ではなく部屋の中心から測る）。
+	// 0, 0 なら部屋の真ん中。Set Checkpoint To Opening のボタンで穴の位置に合わせられる
+	UPROPERTY(EditAnywhere, Category="Room|Checkpoint", meta=(EditCondition="bCheckpoint"))
+	FVector2D CheckpointPosition = FVector2D(0.f, 0.f);
+
+	// チェックポイントの、床の上面からの高さ (cm)。鉄球はこの高さに出てくる
+	UPROPERTY(EditAnywhere, Category="Room|Checkpoint", meta=(EditCondition="bCheckpoint"))
+	float CheckpointHeight = 100.f;
+
+	// チェックポイントの向き (度)。復活したときにカメラが向く方向。0 = 赤い矢印の方向
+	UPROPERTY(EditAnywhere, Category="Room|Checkpoint", meta=(EditCondition="bCheckpoint"))
+	float CheckpointYaw = 0.f;
+
+	// 「Set Checkpoint To Opening」で使う穴の番号（Openings の何番目か。0 から数える）
+	UPROPERTY(EditAnywhere, Category="Room|Checkpoint", meta=(EditCondition="bCheckpoint", ClampMin="0"))
+	int32 CheckpointOpeningIndex = 0;
+
+	// 「Set Checkpoint To Opening」で、壁の中心線から部屋の内側へどれだけ入った位置にするか (cm)
+	UPROPERTY(EditAnywhere, Category="Room|Checkpoint", meta=(EditCondition="bCheckpoint", ClampMin="0.0"))
+	float CheckpointInset = 300.f;
+
+	// ===== 落下死の判定 =====
+
+	// オンなら、部屋の下に落下死の判定を作る。鉄球がこの高さより下に落ちて、範囲の中にいたら死ぬ
+	UPROPERTY(EditAnywhere, Category="Room|KillZone")
+	bool bKillZone = true;
+
+	// 部屋の一番低い床の下面から、判定までの深さ (cm)
+	UPROPERTY(EditAnywhere, Category="Room|KillZone", meta=(EditCondition="bKillZone", ClampMin="0.0"))
+	float KillDepth = 1000.f;
+
+	// 判定の広さを部屋の大きさの何倍にするか。隣の部屋が低い位置にあると、その部屋の床より上にはみ出すことがあるので注意
+	UPROPERTY(EditAnywhere, Category="Room|KillZone", meta=(EditCondition="bKillZone", ClampMin="0.1"))
+	float KillZoneScale = 2.f;
+
 	// ===== 見た目 =====
 
 	UPROPERTY(EditAnywhere, Category="Room|Color")
@@ -180,6 +234,14 @@ protected:
 	// 床の穴があるときの床（穴をくり抜いたメッシュ）
 	UPROPERTY()
 	TObjectPtr<UDynamicMeshComponent> FloorMesh;
+
+	// 部屋のチェックポイント（BallCheckpoint を子アクターとして持つ）
+	UPROPERTY()
+	TObjectPtr<UChildActorComponent> CheckpointActor;
+
+	// 落下死の判定の範囲の表示（当たり判定はなく、ゲーム中は見えない。判定は Tick で計算する）
+	UPROPERTY()
+	TObjectPtr<UBoxComponent> KillArea;
 
 	// 床の板を1枚追加する（ローカル座標）。床の穴があるときは FloorMesh に、ないときは FloorBoxes に入る。
 	// BuildFloor の中では AddBox ではなくこちらを使う
@@ -212,6 +274,18 @@ protected:
 
 private:
 	void Rebuild();
+
+	// チェックポイントを置く・消す、位置・名前・部屋の範囲を合わせる
+	void ApplyCheckpoint();
+
+	// 落下死の判定の範囲の表示を合わせる
+	void ApplyKillArea();
+
+	// 部屋の中心を原点にしたローカル座標で、落下死の判定の高さ (cm)
+	float GetKillZ() const;
+
+	// 部屋の床の一番低い高さと高い高さ（部屋の中心を原点にしたローカル座標）
+	void GetFloorZRange(float& OutMin, float& OutMax) const;
 
 	// 穴に登録された扉を、穴の位置・向き・大きさに合わせる（エディタ上だけ）
 	void FitDoors();

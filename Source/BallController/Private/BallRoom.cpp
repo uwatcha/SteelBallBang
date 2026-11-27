@@ -4,6 +4,13 @@
 #include "BallRoom.h"
 
 #include "BallDoor.h"
+#include "BallCheckpoint.h"
+
+#include "Components/BoxComponent.h"
+#include "Components/ChildActorComponent.h"
+#include "GameFramework/DamageType.h"
+#include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
 
 #include "Components/DynamicMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -38,7 +45,8 @@ namespace
 
 ABallRoom::ABallRoom()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	// 落下死の判定を毎フレーム見る（ゲーム中だけ）
+	PrimaryActorTick.bCanEverTick = true;
 
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	Root->SetMobility(EComponentMobility::Static);
@@ -53,6 +61,16 @@ ABallRoom::ABallRoom()
 	FloorMesh = CreateDefaultSubobject<UDynamicMeshComponent>(TEXT("FloorMesh"));
 	FloorMesh->SetupAttachment(Root);
 	FloorMesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+
+	CheckpointActor = CreateDefaultSubobject<UChildActorComponent>(TEXT("CheckpointActor"));
+	CheckpointActor->SetupAttachment(Root);
+
+	KillArea = CreateDefaultSubobject<UBoxComponent>(TEXT("KillArea"));
+	KillArea->SetupAttachment(Root);
+	KillArea->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	KillArea->SetGenerateOverlapEvents(false);
+	KillArea->SetHiddenInGame(true);
+	KillArea->ShapeColor = FColor::Red;
 
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BasicMat(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	if (BasicMat.Succeeded())
@@ -105,6 +123,120 @@ void ABallRoom::Rebuild()
 	FloorMesh->SetMaterial(0, FloorBoxes->GetMaterial(0));
 
 	FitDoors();
+	ApplyCheckpoint();
+	ApplyKillArea();
+}
+
+void ABallRoom::BeginPlay()
+{
+	Super::BeginPlay();
+	// ゲーム開始時に子アクターが作り直されることがあるので、名前と範囲をもう一度合わせる
+	ApplyCheckpoint();
+}
+
+void ABallRoom::GetFloorZRange(float& OutMin, float& OutMax) const
+{
+	const float Z0 = GetFloorZ(-RoomSize.X * 0.5f);
+	const float Z1 = GetFloorZ(RoomSize.X * 0.5f);
+	OutMin = FMath::Min(Z0, Z1);
+	OutMax = FMath::Max(Z0, Z1);
+}
+
+float ABallRoom::GetKillZ() const
+{
+	float MinZ, MaxZ;
+	GetFloorZRange(MinZ, MaxZ);
+	return MinZ - GetWallBottomDepth() - KillDepth;
+}
+
+void ABallRoom::ApplyCheckpoint()
+{
+	if (!bCheckpoint)
+	{
+		if (CheckpointActor->GetChildActorClass() != nullptr)
+		{
+			CheckpointActor->SetChildActorClass(nullptr);
+		}
+		return;
+	}
+	if (CheckpointActor->GetChildActorClass() != ABallCheckpoint::StaticClass())
+	{
+		CheckpointActor->SetChildActorClass(ABallCheckpoint::StaticClass());
+	}
+
+	// 位置: 部屋の中心から見た XY、高さはその場所の床の上面 + CheckpointHeight
+	const FVector Center = GetCenterOffset();
+	CheckpointActor->SetRelativeLocationAndRotation(
+		Center + FVector(CheckpointPosition.X, CheckpointPosition.Y, GetFloorZ(CheckpointPosition.X) + CheckpointHeight),
+		FRotator(0.f, CheckpointYaw, 0.f));
+
+	ABallCheckpoint* Checkpoint = Cast<ABallCheckpoint>(CheckpointActor->GetChildActor());
+	if (Checkpoint == nullptr) return;
+	Checkpoint->PlayerStartTag = RoomTag;
+
+	// 部屋の範囲: 床の一番低いところから、一番高いところの壁の上端まで
+	float MinZ, MaxZ;
+	GetFloorZRange(MinZ, MaxZ);
+	const FVector AreaCenter = Center + FVector(0.f, 0.f, (MinZ + MaxZ + WallHeight) * 0.5f);
+	const FVector HalfExtent(RoomSize.X * 0.5f, RoomSize.Y * 0.5f, (MaxZ + WallHeight - MinZ) * 0.5f);
+	const FTransform RoomTM(GetActorQuat(), GetActorLocation());
+	Checkpoint->SetRoomArea(FTransform(RoomTM.GetRotation(), RoomTM.TransformPositionNoScale(AreaCenter)), HalfExtent);
+}
+
+void ABallRoom::ApplyKillArea()
+{
+	KillArea->SetVisibility(bKillZone);
+	if (!bKillZone) return;
+	// 判定の高さに、厚さ 20cm の板として表示する
+	KillArea->SetRelativeLocation(GetCenterOffset() + FVector(0.f, 0.f, GetKillZ() - 10.f));
+	KillArea->SetBoxExtent(FVector(RoomSize.X * 0.5f * KillZoneScale, RoomSize.Y * 0.5f * KillZoneScale, 10.f));
+}
+
+void ABallRoom::SetCheckpointToOpening()
+{
+	if (!Openings.IsValidIndex(CheckpointOpeningIndex))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BallRoom %s: Openings に %d 番の穴がありません"), *GetName(), CheckpointOpeningIndex);
+		return;
+	}
+	const FRoomOpening& Opening = Openings[CheckpointOpeningIndex];
+	const float HalfX = RoomSize.X * 0.5f;
+	const float HalfY = RoomSize.Y * 0.5f;
+	// 部屋の中心から見た位置と、部屋の内側を向く角度
+	FVector2D Local;
+	float Yaw = 0.f;
+	switch (Opening.Side)
+	{
+	case ERoomSide::PlusX:  Local = FVector2D( HalfX - CheckpointInset, Opening.Offset); Yaw = 180.f; break;
+	case ERoomSide::MinusX: Local = FVector2D(-HalfX + CheckpointInset, Opening.Offset); Yaw = 0.f;   break;
+	case ERoomSide::PlusY:  Local = FVector2D(Opening.Offset,  HalfY - CheckpointInset); Yaw = -90.f; break;
+	case ERoomSide::MinusY: Local = FVector2D(Opening.Offset, -HalfY + CheckpointInset); Yaw = 90.f;  break;
+	}
+	Modify();
+	CheckpointPosition = Local;
+	CheckpointYaw = Yaw;
+#if WITH_EDITOR
+	RerunConstructionScripts();
+#endif
+}
+
+void ABallRoom::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!bKillZone) return;
+
+	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!IsValid(Pawn)) return;
+
+	// 鉄球の位置を、部屋の中心を原点にした座標にする
+	const FVector Local = GetActorTransform().InverseTransformPositionNoScale(Pawn->GetActorLocation()) - GetCenterOffset();
+	const float HalfX = RoomSize.X * 0.5f * KillZoneScale;
+	const float HalfY = RoomSize.Y * 0.5f * KillZoneScale;
+	if (FMath::Abs(Local.X) <= HalfX && FMath::Abs(Local.Y) <= HalfY && Local.Z < GetKillZ())
+	{
+		// World Settings の Kill Z と同じ処理（鉄球が Die してリスポーンする）
+		Pawn->FellOutOfWorld(*GetDefault<UDamageType>());
+	}
 }
 
 void ABallRoom::BuildFloor()

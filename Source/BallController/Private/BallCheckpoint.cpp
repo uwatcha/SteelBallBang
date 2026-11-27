@@ -48,3 +48,10 @@ void ABallCheckpoint::Tick(float DeltaSeconds)
 		}
 	}
 }
+
+void ABallCheckpoint::SetRoomArea(const FTransform& WorldTransform, const FVector& HalfExtent)
+{
+	RoomArea->SetWorldLocationAndRotation(WorldTransform.GetLocation(), WorldTransform.GetRotation());
+	RoomArea->SetWorldScale3D(FVector::OneVector);
+	RoomArea->SetBoxExtent(HalfExtent);
+}

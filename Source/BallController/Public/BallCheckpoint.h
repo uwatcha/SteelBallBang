@@ -22,6 +22,9 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	// 部屋の範囲の箱を、ワールド座標の位置・向きと、半分の大きさで合わせる（BallRoom が自分の大きさに合わせるときに使う）
+	void SetRoomArea(const FTransform& WorldTransform, const FVector& HalfExtent);
+
 protected:
 	// 鉄球がこの中に入ったら、ここを今のチェックポイントにする。
 	// ビューポートで選んで動かす・大きさを変えることもできる（Box Extent は半分の大きさ）。
