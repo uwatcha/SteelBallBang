@@ -98,6 +98,10 @@ public:
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void Tick(float DeltaSeconds) override;
 
+	// WorldLocation が、この部屋の中（床・壁の範囲の中で、床の上面から壁の上端まで）にあるか。
+	// 落下死の判定で、ほかの部屋の中にいる鉄球を死なせないために使う
+	bool IsInsideRoom(const FVector& WorldLocation) const;
+
 	// チェックポイントの位置と向きを、Checkpoint Opening Index 番目の穴（扉・通路）を通ったすぐ内側に合わせる
 	UFUNCTION(CallInEditor, Category="Room|Checkpoint")
 	void SetCheckpointToOpening();
@@ -192,15 +196,23 @@ protected:
 
 	// ===== 落下死の判定 =====
 
-	// オンなら、部屋の下に落下死の判定を作る。鉄球がこの高さより下に落ちて、範囲の中にいたら死ぬ
+	// オンなら、部屋のまわりに箱の形の落下死の判定を作る（赤い箱）。鉄球がこの箱の中に入ったら死ぬ。
+	// ただし、どこかの BallRoom の中（床・壁の範囲の中で、床の上面〜壁の上端）にいる間は死なない。
+	// そのため箱を部屋より大きく・高くしても、部屋の中や、隣の低い部屋の中では死なない
 	UPROPERTY(EditAnywhere, Category="Room|KillZone")
 	bool bKillZone = true;
 
-	// 部屋の一番低い床の下面から、判定までの深さ (cm)
-	UPROPERTY(EditAnywhere, Category="Room|KillZone", meta=(EditCondition="bKillZone", ClampMin="0.0"))
+	// 箱の上面の位置 (cm)。部屋の一番低い床の下面から、どれだけ下か。
+	// マイナスにすると箱の上面が床より上に来て、壁を越えて部屋の横に飛び出した鉄球も死ぬ
+	// （例: -(壁の高さ + 床の厚さ) で、壁の上端の高さまで箱が来る。床の穴から落ちたらすぐ死ぬようになるので注意）
+	UPROPERTY(EditAnywhere, Category="Room|KillZone", meta=(EditCondition="bKillZone"))
 	float KillDepth = 1000.f;
 
-	// 判定の広さを部屋の大きさの何倍にするか。隣の部屋が低い位置にあると、その部屋の床より上にはみ出すことがあるので注意
+	// 箱の高さ (cm)。上面から下にこの長さぶん。落ちる速さで突き抜けないよう、十分に大きくしておく
+	UPROPERTY(EditAnywhere, Category="Room|KillZone", meta=(EditCondition="bKillZone", ClampMin="100.0"))
+	float KillZoneHeight = 10000.f;
+
+	// 箱の縦横の広さを、部屋の大きさの何倍にするか
 	UPROPERTY(EditAnywhere, Category="Room|KillZone", meta=(EditCondition="bKillZone", ClampMin="0.1"))
 	float KillZoneScale = 2.f;
 
@@ -281,7 +293,7 @@ private:
 	// 落下死の判定の範囲の表示を合わせる
 	void ApplyKillArea();
 
-	// 部屋の中心を原点にしたローカル座標で、落下死の判定の高さ (cm)
+	// 部屋の中心を原点にしたローカル座標で、落下死の判定の箱の上面の高さ (cm)
 	float GetKillZ() const;
 
 	// 部屋の床の一番低い高さと高い高さ（部屋の中心を原点にしたローカル座標）

@@ -11,6 +11,7 @@
 #include "GameFramework/DamageType.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
+#include "EngineUtils.h"
 
 #include "Components/DynamicMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -191,9 +192,10 @@ void ABallRoom::ApplyKillArea()
 {
 	KillArea->SetVisibility(bKillZone);
 	if (!bKillZone) return;
-	// 判定の高さに、厚さ 20cm の板として表示する
-	KillArea->SetRelativeLocation(GetCenterOffset() + FVector(0.f, 0.f, GetKillZ() - 10.f));
-	KillArea->SetBoxExtent(FVector(RoomSize.X * 0.5f * KillZoneScale, RoomSize.Y * 0.5f * KillZoneScale, 10.f));
+	// 判定の箱をそのまま表示する（上面が GetKillZ()、高さ KillZoneHeight）
+	const float HalfHeight = KillZoneHeight * 0.5f;
+	KillArea->SetRelativeLocation(GetCenterOffset() + FVector(0.f, 0.f, GetKillZ() - HalfHeight));
+	KillArea->SetBoxExtent(FVector(RoomSize.X * 0.5f * KillZoneScale, RoomSize.Y * 0.5f * KillZoneScale, HalfHeight));
 }
 
 void ABallRoom::SetCheckpointToOpening()
@@ -224,6 +226,15 @@ void ABallRoom::SetCheckpointToOpening()
 #endif
 }
 
+bool ABallRoom::IsInsideRoom(const FVector& WorldLocation) const
+{
+	const FVector Local = GetActorTransform().InverseTransformPositionNoScale(WorldLocation) - GetCenterOffset();
+	if (FMath::Abs(Local.X) > RoomSize.X * 0.5f || FMath::Abs(Local.Y) > RoomSize.Y * 0.5f) return false;
+	const float FloorZ = GetFloorZ(Local.X);
+	// 床がない部屋や、床の穴から落ちた鉄球は、床の上面より下なので部屋の外とみなす
+	return Local.Z >= FloorZ && Local.Z <= FloorZ + WallHeight;
+}
+
 void ABallRoom::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -236,8 +247,14 @@ void ABallRoom::Tick(float DeltaSeconds)
 	const FVector Local = GetActorTransform().InverseTransformPositionNoScale(Pawn->GetActorLocation()) - GetCenterOffset();
 	const float HalfX = RoomSize.X * 0.5f * KillZoneScale;
 	const float HalfY = RoomSize.Y * 0.5f * KillZoneScale;
-	if (FMath::Abs(Local.X) <= HalfX && FMath::Abs(Local.Y) <= HalfY && Local.Z < GetKillZ())
+	if (FMath::Abs(Local.X) <= HalfX && FMath::Abs(Local.Y) <= HalfY && Local.Z < GetKillZ() && Local.Z > GetKillZ() - KillZoneHeight)
 	{
+		// どこかの部屋の中にいるなら死なない（広げた判定が、低い位置にある隣の部屋に重なっている場合）
+		const FVector BallLocation = Pawn->GetActorLocation();
+		for (TActorIterator<ABallRoom> It(GetWorld()); It; ++It)
+		{
+			if (It->IsInsideRoom(BallLocation)) return;
+		}
 		// World Settings の Kill Z と同じ処理（鉄球が Die してリスポーンする）
 		Pawn->FellOutOfWorld(*GetDefault<UDamageType>());
 	}
