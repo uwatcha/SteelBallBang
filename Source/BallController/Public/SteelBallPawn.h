@@ -109,6 +109,10 @@ private:
 	UPROPERTY(VisibleAnywhere, Category="Parameter|FromTuningData")
 	float DeathCameraTurnSpeed = 8.f;
 	
+	// [Claude] DataAsset の RespawnDelay
+	UPROPERTY(VisibleAnywhere, Category="Parameter|FromTuningData")
+	float RespawnDelay = 1.f;
+	
 	// [Claude] 死んだときに鉄球から切り離して、その場に残したカメラ
 	UPROPERTY()
 	TObjectPtr<class UCameraComponent> DeathCamera;

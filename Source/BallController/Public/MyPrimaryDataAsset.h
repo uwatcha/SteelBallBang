@@ -112,6 +112,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera", meta=(UIMin=0, ClampMin=0, UIMax=30))
 	float DeathCameraTurnSpeed = 8.f;
 	
+	// [Claude] 死亡と判定されてから、チェックポイントで復活するまでの秒数
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="SteelBall|Respawn", meta=(UIMin=0, ClampMin=0, UIMax=10, Units="s"))
+	float RespawnDelay = 1.f;
+	
 	// ===== Gimmick|Bumper : バンパー [Claude] =====
 	
 	// バンパーに当たった鉄球を、バンパーの中心から外向きに弾き飛ばす速さ (cm/s)。鉄球の重さに関係なくこの速さになる

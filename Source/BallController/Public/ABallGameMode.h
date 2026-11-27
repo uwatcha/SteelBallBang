@@ -9,7 +9,7 @@ class APlayerStart;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnPawnDied, AController*);
 
-UCLASS(PrioritizeCategories=("Respawn"))
+UCLASS()
 class BALLCONTROLLER_API ABallGameMode : public AGameModeBase
 {
 	GENERATED_BODY()
@@ -20,8 +20,8 @@ class BALLCONTROLLER_API ABallGameMode : public AGameModeBase
 		FOnPawnDied OnPawnDied;
 
 		// [Claude] ここから
-		// RespawnDelay 秒たったら RespawnPlayer する。鉄球が落ちて死んだときに呼ぶ
-		void RequestRespawn(AController* Controller);
+		// Delay 秒たったら RespawnPlayer する。鉄球が落ちて死んだときに呼ぶ（秒数は鉄球の DataAsset の RespawnDelay）
+		void RequestRespawn(AController* Controller, float Delay);
 
 		// Player Start Tag が RoomTag の PlayerStart（チェックポイント）を今のチェックポイントにして、そこにリスポーンする
 		bool WarpToRoom(AController* Controller, FName RoomTag);
@@ -38,10 +38,6 @@ protected:
 
 private: 
 	APlayerController* PlayerController;
-
-	// [Claude] 死んでから復活するまでの秒数
-	UPROPERTY(EditAnywhere, Category="Respawn", meta=(ClampMin="0.0"))
-	float RespawnDelay = 1.f;
 
 	// [Claude] 今のチェックポイント（BallCheckpoint が鉄球が入ったときに設定する）
 	TWeakObjectPtr<APlayerStart> CurrentCheckpoint;

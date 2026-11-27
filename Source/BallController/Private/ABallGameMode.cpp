@@ -56,7 +56,7 @@ bool ABallGameMode::RespawnPlayer(AController* AController)
 APlayerStart* ABallGameMode::GetCurrentCheckpoint() const { return CurrentCheckpoint.Get(); }
 void ABallGameMode::SetCurrentCheckpoint(APlayerStart* Checkpoint) { CurrentCheckpoint = Checkpoint; }
 
-void ABallGameMode::RequestRespawn(AController* Controller)
+void ABallGameMode::RequestRespawn(AController* Controller, float Delay)
 {
 	if (Controller == nullptr) return;
 	TWeakObjectPtr<AController> WeakController = Controller;
@@ -68,7 +68,7 @@ void ABallGameMode::RequestRespawn(AController* Controller)
 		const ASteelBallPawn* Ball = Cast<ASteelBallPawn>(C->GetPawn());
 		if (Ball != nullptr && !Ball->IsDead()) return;
 		RespawnPlayer(C);
-	}), FMath::Max(RespawnDelay, 0.01f), false);
+	}), FMath::Max(Delay, 0.01f), false);
 }
 
 bool ABallGameMode::WarpToRoom(AController* Controller, FName RoomTag)

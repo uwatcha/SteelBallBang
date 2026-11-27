@@ -72,6 +72,7 @@ void ASteelBallPawn::ApplyTuningData()
 	GroundCheckMargin = TuningData->GroundCheckMargin; // [Claude]
 	GravityZ = TuningData->GravityZ; // [Claude]
 	DeathCameraTurnSpeed = TuningData->DeathCameraTurnSpeed; // [Claude]
+	RespawnDelay = TuningData->RespawnDelay; // [Claude]
 	ApplySphereMeshMass();
 	ApplyBallSize();        // [Claude]
 	ApplyCameraArmLength(); // [Claude]
@@ -294,7 +295,7 @@ void ASteelBallPawn::FellOutOfWorld(const UDamageType& DmgType)
 	Die();
 	if (ABallGameMode* GameMode = GetWorld()->GetAuthGameMode<ABallGameMode>())
 	{
-		GameMode->RequestRespawn(DeadController);
+		GameMode->RequestRespawn(DeadController, RespawnDelay);
 	}
 }
 // [Claude] ここまで
