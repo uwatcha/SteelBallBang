@@ -32,6 +32,11 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Checkpoint")
 	TObjectPtr<UBoxComponent> RoomArea;
 
+	// SetRoomArea で渡された部屋の範囲（ワールド座標）。ゲーム中は静的な箱を動かせないので、判定はこの値で行う
+	bool bHasRoomArea = false;
+	FTransform RoomAreaTransform;
+	FVector RoomAreaExtent = FVector::ZeroVector;
+
 	// オンなら、今のチェックポイントになったときに画面に部屋の名前を出す
 	UPROPERTY(EditAnywhere, Category="Checkpoint")
 	bool bShowMessage = true;

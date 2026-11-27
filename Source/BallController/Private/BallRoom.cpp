@@ -64,6 +64,8 @@ ABallRoom::ABallRoom()
 
 	CheckpointActor = CreateDefaultSubobject<UChildActorComponent>(TEXT("CheckpointActor"));
 	CheckpointActor->SetupAttachment(Root);
+	// PlayerStart は静的（Static）なので、付ける側も静的にしないと子アクターを部屋に付けられない
+	CheckpointActor->SetMobility(EComponentMobility::Static);
 
 	KillArea = CreateDefaultSubobject<UBoxComponent>(TEXT("KillArea"));
 	KillArea->SetupAttachment(Root);
@@ -130,7 +132,8 @@ void ABallRoom::Rebuild()
 void ABallRoom::BeginPlay()
 {
 	Super::BeginPlay();
-	// ゲーム開始時に子アクターが作り直されることがあるので、名前と範囲をもう一度合わせる
+	// ゲーム開始時に子アクターが作り直されることがあるので、名前と範囲をもう一度渡す
+	// （ゲーム中は静的なコンポーネントを動かせないので、位置は変えずに値だけ渡す）
 	ApplyCheckpoint();
 }
 
@@ -166,7 +169,8 @@ void ABallRoom::ApplyCheckpoint()
 
 	// 位置: 部屋の中心から見た XY、高さはその場所の床の上面 + CheckpointHeight
 	const FVector Center = GetCenterOffset();
-	CheckpointActor->SetRelativeLocationAndRotation(
+	const bool bIsGame = GetWorld() && GetWorld()->IsGameWorld();
+	if (!bIsGame) CheckpointActor->SetRelativeLocationAndRotation(
 		Center + FVector(CheckpointPosition.X, CheckpointPosition.Y, GetFloorZ(CheckpointPosition.X) + CheckpointHeight),
 		FRotator(0.f, CheckpointYaw, 0.f));
 

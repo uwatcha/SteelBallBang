@@ -36,8 +36,9 @@ void ABallCheckpoint::Tick(float DeltaSeconds)
 	if (GameMode == nullptr || GameMode->GetCurrentCheckpoint() == this) return;
 
 	// 鉄球の位置を箱のローカル座標に直して、箱の中か調べる（箱が回転・拡大されていても正しく見られる）
-	const FVector Local = RoomArea->GetComponentTransform().InverseTransformPosition(Pawn->GetActorLocation());
-	const FVector Extent = RoomArea->GetUnscaledBoxExtent();
+	const FTransform AreaTM = bHasRoomArea ? RoomAreaTransform : RoomArea->GetComponentTransform();
+	const FVector Local = AreaTM.InverseTransformPosition(Pawn->GetActorLocation());
+	const FVector Extent = bHasRoomArea ? RoomAreaExtent : RoomArea->GetUnscaledBoxExtent();
 	if (FMath::Abs(Local.X) <= Extent.X && FMath::Abs(Local.Y) <= Extent.Y && FMath::Abs(Local.Z) <= Extent.Z)
 	{
 		GameMode->SetCurrentCheckpoint(this);
@@ -51,6 +52,11 @@ void ABallCheckpoint::Tick(float DeltaSeconds)
 
 void ABallCheckpoint::SetRoomArea(const FTransform& WorldTransform, const FVector& HalfExtent)
 {
+	bHasRoomArea = true;
+	RoomAreaTransform = FTransform(WorldTransform.GetRotation(), WorldTransform.GetLocation());
+	RoomAreaExtent = HalfExtent;
+	// 箱の表示はエディタでだけ合わせる（ゲーム中は静的なコンポーネントを動かせない）
+	if (GetWorld() && GetWorld()->IsGameWorld()) return;
 	RoomArea->SetWorldLocationAndRotation(WorldTransform.GetLocation(), WorldTransform.GetRotation());
 	RoomArea->SetWorldScale3D(FVector::OneVector);
 	RoomArea->SetBoxExtent(HalfExtent);

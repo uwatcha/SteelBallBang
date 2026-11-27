@@ -39,6 +39,16 @@ bool ABallGameMode::RespawnPlayer(AController* AController)
 	{
 		this->RestartPlayer(AController);
 	}
+	// [Claude] 出す場所が物に埋まっていると、鉄球（Pawn）は出せずに消される（Pawn の標準の Spawn Collision Handling）
+	if (AController->GetPawn() == nullptr)
+	{
+		const APlayerStart* Spot = CurrentCheckpoint.Get();
+		const FString Name = Spot ? Spot->PlayerStartTag.ToString() : TEXT("(最初の PlayerStart)");
+		SB_LOG(LogTemp, Error, TEXT("RespawnPlayer: %s の位置が物に埋まっていて、鉄球を出せませんでした"), *Name);
+		if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 10.f, FColor::Red,
+			FString::Printf(TEXT("Respawn failed: Checkpoint %s is inside something. Move it (Checkpoint Position)."), *Name));
+		return false;
+	}
 	return true;
 }
 
