@@ -82,8 +82,12 @@ struct FRoomFloorHole
 	UPROPERTY(EditAnywhere, Category="FloorHole")
 	FVector2D Size = FVector2D(400.f, 400.f);
 
-	// 角の丸の半径 (cm)。0 で角ばった四角。短い辺の半分まで（それ以上は半分として扱う）
-	UPROPERTY(EditAnywhere, Category="FloorHole", meta=(ClampMin="0.0"))
+	// オンなら完全な円の穴にする。直径は Size の X（Y は X と同じ値に自動でそろう）。Corner Radius は使わない
+	UPROPERTY(EditAnywhere, Category="FloorHole")
+	bool bCircle = false;
+
+	// 角の丸の半径 (cm)。0 で角ばった四角。短い辺の半分まで（それ以上は半分として扱う）。円のときは使わない
+	UPROPERTY(EditAnywhere, Category="FloorHole", meta=(ClampMin="0.0", EditCondition="!bCircle"))
 	float CornerRadius = 100.f;
 };
 
@@ -97,6 +101,10 @@ public:
 
 	virtual void OnConstruction(const FTransform& Transform) override;
 
+	virtual void Tick(float DeltaSeconds) override;
+	// エディタのビューポートでも Tick する（選んでいる坂の部屋の生存範囲を線で描くため）
+	virtual bool ShouldTickIfViewportsOnly() const override { return true; }
+
 	// WorldLocation が、この部屋の生存範囲の中にあるか。GameMode が、どの部屋の中にもいなければ鉄球を死なせる
 	bool IsInsideSafeZone(const FVector& WorldLocation) const;
 
@@ -106,6 +114,15 @@ public:
 	// チェックポイントの位置と向きを、Checkpoint Opening Index 番目の穴（扉・通路）を通ったすぐ内側に合わせる
 	UFUNCTION(CallInEditor, Category="Room|Checkpoint")
 	void SetCheckpointToOpening();
+
+	// 部屋の真ん中に、完全な円の床の穴を1つ追加する（直径は Default Hole Size の X）
+	UFUNCTION(CallInEditor, Category="Room|FloorHoles")
+	void AddCircleHole();
+
+#if WITH_EDITOR
+	// Floor Holes の＋で穴を増やしたとき、この部屋のデフォルト値（Default Hole …）を入れる
+	virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
+#endif
 
 protected:
 	virtual void BeginPlay() override;
@@ -160,6 +177,18 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Room|FloorHoles")
 	TArray<FRoomFloorHole> FloorHoles;
 
+	// ＋で増やした床の穴の、最初の大きさ (cm)。円のときは X が直径
+	UPROPERTY(EditAnywhere, Category="Room|FloorHoles")
+	FVector2D DefaultHoleSize = FVector2D(400.f, 400.f);
+
+	// ＋で増やした床の穴の、最初の角の丸の半径 (cm)
+	UPROPERTY(EditAnywhere, Category="Room|FloorHoles", meta=(ClampMin="0.0"))
+	float DefaultHoleCornerRadius = 100.f;
+
+	// オンなら、＋で増やした床の穴を最初から完全な円にする
+	UPROPERTY(EditAnywhere, Category="Room|FloorHoles")
+	bool bDefaultHoleCircle = false;
+
 	// 床の穴の、角の丸1つあたりの分割数。多いほどなめらか
 	UPROPERTY(EditAnywhere, Category="Room|FloorHoles", meta=(ClampMin="1", ClampMax="32"))
 	int32 HoleCornerSegments = 8;
@@ -205,11 +234,12 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Room|SafeZone", meta=(ClampMin="0.0"))
 	float SafeZoneMargin = 100.f;
 
-	// 生存範囲の下面を、部屋の一番低い床の下面からどれだけ下にするか (cm)。床の穴から落ちてから死ぬまでの深さ
+	// 生存範囲の下面を、床の下面からどれだけ下にするか (cm)。床の穴から落ちてから死ぬまでの深さ。
+	// 坂の部屋では、鉄球の真下の床から測るので、下面も坂に沿って斜めになる
 	UPROPERTY(EditAnywhere, Category="Room|SafeZone", meta=(ClampMin="0.0"))
 	float SafeZoneDepth = 1000.f;
 
-	// 生存範囲の上面を、壁の上端（坂の部屋では高い方の端の壁の上端）からどれだけ上にするか (cm)。バンパーで跳ねても死なないように
+	// 生存範囲の上面を、壁の上端からどれだけ上にするか (cm)。バンパーで跳ねても死なないように。坂の部屋では上面も坂に沿う
 	UPROPERTY(EditAnywhere, Category="Room|SafeZone", meta=(ClampMin="0.0"))
 	float SafeZoneTopMargin = 1000.f;
 
@@ -290,8 +320,14 @@ private:
 	// 生存範囲の表示を合わせる
 	void ApplySafeArea();
 
-	// 生存範囲の箱（部屋の中心を原点にしたローカル座標の中心と、半分の大きさ）
+	// 生存範囲を全部含む箱（部屋の中心を原点にしたローカル座標の中心と、半分の大きさ）。表示用
 	void GetSafeZoneBox(FVector& OutCenter, FVector& OutHalfExtent) const;
+
+	// 部屋の中心から X 方向に LocalX の位置での、生存範囲の下面と上面の高さ（部屋の中心を原点にしたローカル座標）
+	void GetSafeZoneZRange(float LocalX, float& OutBottom, float& OutTop) const;
+
+	// 床が斜めか（坂の部屋）。斜めなら水色の箱を消し、選んだときに線で描く
+	bool IsFloorSloped() const;
 
 	// 部屋の床の一番低い高さと高い高さ（部屋の中心を原点にしたローカル座標）
 	void GetFloorZRange(float& OutMin, float& OutMax) const;
@@ -304,6 +340,9 @@ private:
 
 	// FloorMesh から床の穴をくり抜く
 	void CutFloorHoles();
+
+	// この部屋のデフォルト値で作った床の穴（位置は部屋の真ん中）
+	FRoomFloorHole MakeDefaultHole() const;
 
 	// 今の Rebuild で、床を FloorMesh に作っているか
 	bool bFloorToMesh = false;

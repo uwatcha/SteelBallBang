@@ -5,6 +5,7 @@
 
 #include "BallDoor.h"
 #include "BallCheckpoint.h"
+#include "DrawDebugHelpers.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/ChildActorComponent.h"
@@ -42,7 +43,8 @@ namespace
 
 ABallRoom::ABallRoom()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	// 選んでいる坂の部屋の生存範囲を、エディタで線で描く
+	PrimaryActorTick.bCanEverTick = true;
 
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	Root->SetMobility(EComponentMobility::Static);
@@ -151,6 +153,21 @@ void ABallRoom::GetSafeZoneBox(FVector& OutCenter, FVector& OutHalfExtent) const
 	OutHalfExtent = FVector(RoomSize.X * 0.5f + SafeZoneMargin, RoomSize.Y * 0.5f + SafeZoneMargin, (Top - Bottom) * 0.5f);
 }
 
+void ABallRoom::GetSafeZoneZRange(float LocalX, float& OutBottom, float& OutTop) const
+{
+	// 床の範囲の外（横に広げた部分）は、端の床の高さのまま（GetFloorZ が端の高さに揃える）
+	const float FloorZ = GetFloorZ(LocalX);
+	OutBottom = FloorZ - GetWallBottomDepth() - SafeZoneDepth;
+	OutTop = FloorZ + WallHeight + SafeZoneTopMargin;
+}
+
+bool ABallRoom::IsFloorSloped() const
+{
+	float MinZ, MaxZ;
+	GetFloorZRange(MinZ, MaxZ);
+	return !FMath::IsNearlyEqual(MinZ, MaxZ);
+}
+
 float ABallRoom::GetLowestFloorBottomWorldZ() const
 {
 	float MinZ, MaxZ;
@@ -200,6 +217,8 @@ void ABallRoom::ApplySafeArea()
 	GetSafeZoneBox(Center, HalfExtent);
 	SafeArea->SetRelativeLocation(Center);
 	SafeArea->SetBoxExtent(HalfExtent);
+	// 坂の部屋では、箱は実際の範囲（斜め）と違うので表示しない。代わりに選んだときに Tick で線を描く
+	SafeArea->SetVisibility(!IsFloorSloped());
 }
 
 void ABallRoom::SetCheckpointToOpening()
@@ -230,12 +249,115 @@ void ABallRoom::SetCheckpointToOpening()
 #endif
 }
 
+FRoomFloorHole ABallRoom::MakeDefaultHole() const
+{
+	FRoomFloorHole Hole;
+	// Position はアクターの位置から測るので、坂の部屋でも部屋の真ん中に出るように中心のずれを足す
+	Hole.Position = FVector2D(GetCenterOffset());
+	Hole.Size = DefaultHoleSize;
+	Hole.CornerRadius = DefaultHoleCornerRadius;
+	Hole.bCircle = bDefaultHoleCircle;
+	if (Hole.bCircle)
+	{
+		Hole.Size.Y = Hole.Size.X;
+	}
+	return Hole;
+}
+
+void ABallRoom::AddCircleHole()
+{
+	Modify();
+	FRoomFloorHole Hole = MakeDefaultHole();
+	Hole.bCircle = true;
+	Hole.Size.Y = Hole.Size.X;
+	FloorHoles.Add(Hole);
+#if WITH_EDITOR
+	RerunConstructionScripts();
+#endif
+}
+
+#if WITH_EDITOR
+void ABallRoom::PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent)
+{
+	if (PropertyChangedEvent.GetMemberPropertyName() == GET_MEMBER_NAME_CHECKED(ABallRoom, FloorHoles))
+	{
+		// ＋（追加）や挿入で増えた穴に、この部屋のデフォルト値を入れる。「複製」で増えた穴はコピー元の値のまま
+		if (PropertyChangedEvent.ChangeType == EPropertyChangeType::ArrayAdd)
+		{
+			int32 Index = PropertyChangedEvent.GetArrayIndex(GET_MEMBER_NAME_STRING_CHECKED(ABallRoom, FloorHoles));
+			if (!FloorHoles.IsValidIndex(Index))
+			{
+				Index = FloorHoles.Num() - 1;
+			}
+			if (FloorHoles.IsValidIndex(Index))
+			{
+				FloorHoles[Index] = MakeDefaultHole();
+			}
+		}
+		// 円の穴は、Size の Y を X（直径）にそろえる
+		for (FRoomFloorHole& Hole : FloorHoles)
+		{
+			if (Hole.bCircle)
+			{
+				Hole.Size.Y = Hole.Size.X;
+			}
+		}
+	}
+	// Super の中で OnConstruction が呼ばれて作り直されるので、値を直してから呼ぶ
+	Super::PostEditChangeProperty(PropertyChangedEvent);
+}
+#endif
+
 bool ABallRoom::IsInsideSafeZone(const FVector& WorldLocation) const
 {
-	FVector Center, HalfExtent;
-	GetSafeZoneBox(Center, HalfExtent);
-	const FVector Local = GetActorTransform().InverseTransformPositionNoScale(WorldLocation) - Center;
-	return FMath::Abs(Local.X) <= HalfExtent.X && FMath::Abs(Local.Y) <= HalfExtent.Y && FMath::Abs(Local.Z) <= HalfExtent.Z;
+	const FVector Local = GetActorTransform().InverseTransformPositionNoScale(WorldLocation) - GetCenterOffset();
+	if (FMath::Abs(Local.X) > RoomSize.X * 0.5f + SafeZoneMargin || FMath::Abs(Local.Y) > RoomSize.Y * 0.5f + SafeZoneMargin)
+	{
+		return false;
+	}
+	// 鉄球の真下の床の高さから、下面と上面を決める（坂の部屋では斜めになる）
+	float Bottom, Top;
+	GetSafeZoneZRange(Local.X, Bottom, Top);
+	return Local.Z >= Bottom && Local.Z <= Top;
+}
+
+void ABallRoom::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+#if WITH_EDITOR
+	// エディタで選んでいる坂の部屋だけ、坂に沿った生存範囲を水色の線で描く
+	const UWorld* World = GetWorld();
+	if (World == nullptr || World->IsGameWorld() || !IsSelectedInEditor() || !IsFloorSloped()) return;
+
+	const float HX = RoomSize.X * 0.5f + SafeZoneMargin;
+	const float HY = RoomSize.Y * 0.5f + SafeZoneMargin;
+	const FTransform RoomTM = GetActorTransform();
+	const FVector Center = GetCenterOffset();
+	// 角の8点: [X 端][Y 端][下/上]
+	FVector P[2][2][2];
+	for (int32 ix = 0; ix < 2; ++ix)
+	{
+		const float X = ix == 0 ? -HX : HX;
+		float Bottom, Top;
+		GetSafeZoneZRange(X, Bottom, Top);
+		for (int32 iy = 0; iy < 2; ++iy)
+		{
+			const float Y = iy == 0 ? -HY : HY;
+			P[ix][iy][0] = RoomTM.TransformPositionNoScale(Center + FVector(X, Y, Bottom));
+			P[ix][iy][1] = RoomTM.TransformPositionNoScale(Center + FVector(X, Y, Top));
+		}
+	}
+	const FColor Color = FColor::Cyan;
+	for (int32 a = 0; a < 2; ++a)
+	{
+		for (int32 b = 0; b < 2; ++b)
+		{
+			DrawDebugLine(World, P[0][a][b], P[1][a][b], Color, false, -1.f, 0, 8.f); // X 方向（坂に沿う辺）
+			DrawDebugLine(World, P[a][0][b], P[a][1][b], Color, false, -1.f, 0, 8.f); // Y 方向
+			DrawDebugLine(World, P[a][b][0], P[a][b][1], Color, false, -1.f, 0, 8.f); // 縦
+		}
+	}
+#endif
 }
 
 void ABallRoom::BuildFloor()
@@ -279,9 +401,10 @@ void ABallRoom::CutFloorHoles()
 
 	for (const FRoomFloorHole& Hole : FloorHoles)
 	{
+		// 円の穴は、Size の X を直径にして、角の丸の半径を半分にした角丸の四角（= 円）として作る
 		const float W = FMath::Max(Hole.Size.X, 1.f);
-		const float D = FMath::Max(Hole.Size.Y, 1.f);
-		const float R = FMath::Clamp(Hole.CornerRadius, 0.f, FMath::Min(W, D) * 0.5f);
+		const float D = Hole.bCircle ? W : FMath::Max(Hole.Size.Y, 1.f);
+		const float R = Hole.bCircle ? W * 0.5f : FMath::Clamp(Hole.CornerRadius, 0.f, FMath::Min(W, D) * 0.5f);
 		// 部屋の中心を原点にした位置
 		const FVector2D C = Hole.Position - Center2D;
 
