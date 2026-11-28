@@ -7,11 +7,14 @@
 #include "EngineUtils.h"                // [Claude] TActorIterator
 #include "GameFramework/PlayerStart.h" // [Claude]
 #include "BallCheckpoint.h"             // [Claude]
+#include "BallRoom.h"                   // [Claude]
+#include "GameFramework/DamageType.h"   // [Claude]
 
 class ASteelBallPawn;
 
 ABallGameMode::ABallGameMode()
 {
+	PrimaryActorTick.bCanEverTick = true; // [Claude] 鉄球の生存範囲を調べる
 }
 
 bool ABallGameMode::RespawnPlayer(AController* AController)
@@ -95,5 +98,43 @@ AActor* ABallGameMode::ChoosePlayerStart_Implementation(AController* Player)
 		if (!It->IsA<ABallCheckpoint>()) return *It;
 	}
 	return Super::ChoosePlayerStart_Implementation(Player);
+}
+void ABallGameMode::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	CheckBallOutOfBounds();
+}
+
+void ABallGameMode::CheckBallOutOfBounds()
+{
+	ASteelBallPawn* Ball = Cast<ASteelBallPawn>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (!IsValid(Ball) || Ball->IsDead()) return;
+	const FVector Location = Ball->GetActorLocation();
+
+	if (!bHasLowestRoomZ)
+	{
+		for (TActorIterator<ABallRoom> It(GetWorld()); It; ++It)
+		{
+			const float Z = It->GetLowestFloorBottomWorldZ();
+			LowestRoomZ = bHasLowestRoomZ ? FMath::Min(LowestRoomZ, Z) : Z;
+			bHasLowestRoomZ = true;
+		}
+		if (!bHasLowestRoomZ) return; // BallRoom が1つもないレベルでは何もしない
+	}
+
+	// 果てのない落下死の判定: 一番低い部屋のさらに下に落ちたら、最初の部屋（ゲーム開始の PlayerStart）で復活させる
+	if (Location.Z < LowestRoomZ - Ball->GetWorldKillDepth())
+	{
+		CurrentCheckpoint = nullptr;
+		Ball->FellOutOfWorld(*GetDefault<UDamageType>());
+		return;
+	}
+
+	// 生存範囲: どの部屋の生存範囲にもいなければ死ぬ（今のチェックポイントで復活）
+	for (TActorIterator<ABallRoom> It(GetWorld()); It; ++It)
+	{
+		if (It->IsInsideSafeZone(Location)) return;
+	}
+	Ball->FellOutOfWorld(*GetDefault<UDamageType>());
 }
 // [Claude] ここまで

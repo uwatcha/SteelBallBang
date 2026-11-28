@@ -96,11 +96,12 @@ public:
 	ABallRoom();
 
 	virtual void OnConstruction(const FTransform& Transform) override;
-	virtual void Tick(float DeltaSeconds) override;
 
-	// WorldLocation が、この部屋の中（床・壁の範囲の中で、床の上面から壁の上端まで）にあるか。
-	// 落下死の判定で、ほかの部屋の中にいる鉄球を死なせないために使う
-	bool IsInsideRoom(const FVector& WorldLocation) const;
+	// WorldLocation が、この部屋の生存範囲の中にあるか。GameMode が、どの部屋の中にもいなければ鉄球を死なせる
+	bool IsInsideSafeZone(const FVector& WorldLocation) const;
+
+	// この部屋の一番低い床の下面の高さ（ワールド座標の Z）。GameMode が、果てのない落下死の判定の高さを決めるのに使う
+	float GetLowestFloorBottomWorldZ() const;
 
 	// チェックポイントの位置と向きを、Checkpoint Opening Index 番目の穴（扉・通路）を通ったすぐ内側に合わせる
 	UFUNCTION(CallInEditor, Category="Room|Checkpoint")
@@ -194,27 +195,23 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Room|Checkpoint", meta=(EditCondition="bCheckpoint", ClampMin="0.0"))
 	float CheckpointInset = 300.f;
 
-	// ===== 落下死の判定 =====
+	// ===== 生存範囲（ここから出たら死ぬ） =====
+	// 部屋を覆う箱（水色）。鉄球が、どの BallRoom の生存範囲にも入っていないと死ぬ（判定は GameMode が行う）。
+	// 隣の部屋の生存範囲とは重なってよい。部屋から横や下に飛び出して範囲を出ると、その瞬間に死ぬ
 
-	// オンなら、部屋のまわりに箱の形の落下死の判定を作る（赤い箱）。鉄球がこの箱の中に入ったら死ぬ。
-	// ただし、どこかの BallRoom の中（床・壁の範囲の中で、床の上面〜壁の上端）にいる間は死なない。
-	// そのため箱を部屋より大きく・高くしても、部屋の中や、隣の低い部屋の中では死なない
-	UPROPERTY(EditAnywhere, Category="Room|KillZone")
-	bool bKillZone = true;
+	// 生存範囲を、部屋の大きさ（壁の中心線どうしの範囲）から横にどれだけ広げるか (cm)。
+	// 隣の部屋との間にすき間があると、扉を通るときにどちらの範囲にも入らず死ぬので、すき間より大きくしておく
+	// （今のレベルは隣の部屋の壁と 50cm 離れているので、初期値 100）
+	UPROPERTY(EditAnywhere, Category="Room|SafeZone", meta=(ClampMin="0.0"))
+	float SafeZoneMargin = 100.f;
 
-	// 箱の上面の位置 (cm)。部屋の一番低い床の下面から、どれだけ下か。
-	// マイナスにすると箱の上面が床より上に来て、壁を越えて部屋の横に飛び出した鉄球も死ぬ
-	// （例: -(壁の高さ + 床の厚さ) で、壁の上端の高さまで箱が来る。床の穴から落ちたらすぐ死ぬようになるので注意）
-	UPROPERTY(EditAnywhere, Category="Room|KillZone", meta=(EditCondition="bKillZone"))
-	float KillDepth = 1000.f;
+	// 生存範囲の下面を、部屋の一番低い床の下面からどれだけ下にするか (cm)。床の穴から落ちてから死ぬまでの深さ
+	UPROPERTY(EditAnywhere, Category="Room|SafeZone", meta=(ClampMin="0.0"))
+	float SafeZoneDepth = 1000.f;
 
-	// 箱の高さ (cm)。上面から下にこの長さぶん。落ちる速さで突き抜けないよう、十分に大きくしておく
-	UPROPERTY(EditAnywhere, Category="Room|KillZone", meta=(EditCondition="bKillZone", ClampMin="100.0"))
-	float KillZoneHeight = 10000.f;
-
-	// 箱の縦横の広さを、部屋の大きさの何倍にするか
-	UPROPERTY(EditAnywhere, Category="Room|KillZone", meta=(EditCondition="bKillZone", ClampMin="0.1"))
-	float KillZoneScale = 2.f;
+	// 生存範囲の上面を、壁の上端（坂の部屋では高い方の端の壁の上端）からどれだけ上にするか (cm)。バンパーで跳ねても死なないように
+	UPROPERTY(EditAnywhere, Category="Room|SafeZone", meta=(ClampMin="0.0"))
+	float SafeZoneTopMargin = 1000.f;
 
 	// ===== 見た目 =====
 
@@ -251,9 +248,9 @@ protected:
 	UPROPERTY()
 	TObjectPtr<UChildActorComponent> CheckpointActor;
 
-	// 落下死の判定の範囲の表示（当たり判定はなく、ゲーム中は見えない。判定は Tick で計算する）
+	// 生存範囲の表示（当たり判定はなく、ゲーム中は見えない。判定は GameMode が IsInsideSafeZone で計算する）
 	UPROPERTY()
-	TObjectPtr<UBoxComponent> KillArea;
+	TObjectPtr<UBoxComponent> SafeArea;
 
 	// 床の板を1枚追加する（ローカル座標）。床の穴があるときは FloorMesh に、ないときは FloorBoxes に入る。
 	// BuildFloor の中では AddBox ではなくこちらを使う
@@ -290,11 +287,11 @@ private:
 	// チェックポイントを置く・消す、位置・名前・部屋の範囲を合わせる
 	void ApplyCheckpoint();
 
-	// 落下死の判定の範囲の表示を合わせる
-	void ApplyKillArea();
+	// 生存範囲の表示を合わせる
+	void ApplySafeArea();
 
-	// 部屋の中心を原点にしたローカル座標で、落下死の判定の箱の上面の高さ (cm)
-	float GetKillZ() const;
+	// 生存範囲の箱（部屋の中心を原点にしたローカル座標の中心と、半分の大きさ）
+	void GetSafeZoneBox(FVector& OutCenter, FVector& OutHalfExtent) const;
 
 	// 部屋の床の一番低い高さと高い高さ（部屋の中心を原点にしたローカル座標）
 	void GetFloorZRange(float& OutMin, float& OutMax) const;

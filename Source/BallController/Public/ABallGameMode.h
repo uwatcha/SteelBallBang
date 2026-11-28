@@ -16,6 +16,9 @@ class BALLCONTROLLER_API ABallGameMode : public AGameModeBase
 	
 	public:
 		ABallGameMode();
+
+		// [Claude] 毎フレーム、鉄球がどの BallRoom の生存範囲にもいなければ死なせ、果てのない落下死の判定より下なら最初の部屋で復活させる
+		virtual void Tick(float DeltaSeconds) override;
 		bool RespawnPlayer(AController*);
 		FOnPawnDied OnPawnDied;
 
@@ -41,6 +44,13 @@ private:
 
 	// [Claude] 今のチェックポイント（BallCheckpoint が鉄球が入ったときに設定する）
 	TWeakObjectPtr<APlayerStart> CurrentCheckpoint;
+
+	// [Claude] レベルの一番低い BallRoom の床の下面の高さ。最初の Tick で一度だけ求める（部屋はゲーム中に動かない）
+	bool bHasLowestRoomZ = false;
+	float LowestRoomZ = 0.f;
+
+	// [Claude] 鉄球の生存範囲と、果てのない落下死の判定を調べる
+	void CheckBallOutOfBounds();
 
 	// [Claude] RequestRespawn のタイマー
 	FTimerHandle RespawnTimer;

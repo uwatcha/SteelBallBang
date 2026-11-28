@@ -116,6 +116,11 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="SteelBall|Respawn", meta=(UIMin=0, ClampMin=0, UIMax=10, Units="s"))
 	float RespawnDelay = 1.f;
 	
+	// [Claude] レベルの一番低い BallRoom の床の下面から、果てのない落下死の判定までの深さ (cm)。
+	// この高さより下に落ちたら、チェックポイントに関係なく最初の部屋（ゲーム開始の PlayerStart）で復活する
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="SteelBall|Respawn", meta=(UIMin=0, ClampMin=0, Units="cm"))
+	float WorldKillDepth = 5000.f;
+	
 	// ===== Gimmick|Bumper : バンパー [Claude] =====
 	
 	// バンパーに当たった鉄球を、バンパーの中心から外向きに弾き飛ばす速さ (cm/s)。鉄球の重さに関係なくこの速さになる

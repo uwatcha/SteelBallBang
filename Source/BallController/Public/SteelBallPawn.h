@@ -113,6 +113,10 @@ private:
 	UPROPERTY(VisibleAnywhere, Category="Parameter|FromTuningData")
 	float RespawnDelay = 1.f;
 	
+	// [Claude] DataAsset の WorldKillDepth
+	UPROPERTY(VisibleAnywhere, Category="Parameter|FromTuningData")
+	float WorldKillDepth = 5000.f;
+	
 	// [Claude] 死んだときに鉄球から切り離して、その場に残したカメラ
 	UPROPERTY()
 	TObjectPtr<class UCameraComponent> DeathCamera;
@@ -152,6 +156,9 @@ public:
 	
 	// [Claude] 死んでいるか
 	bool IsDead() const { return bIsDead; }
+	
+	// [Claude] 果てのない落下死の判定の深さ（DataAsset の WorldKillDepth）
+	float GetWorldKillDepth() const { return WorldKillDepth; }
 	
 	// [Claude] World Settings の Kill Z より下に落ちた（または Kill Z Volume に入った）ときにエンジンが呼ぶ。
 	// 標準では Destroy するだけなので、Die() してから GameMode にリスポーンを頼む。死んだ後に呼ばれても何もしない

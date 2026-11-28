@@ -73,6 +73,7 @@ void ASteelBallPawn::ApplyTuningData()
 	GravityZ = TuningData->GravityZ; // [Claude]
 	DeathCameraTurnSpeed = TuningData->DeathCameraTurnSpeed; // [Claude]
 	RespawnDelay = TuningData->RespawnDelay; // [Claude]
+	WorldKillDepth = TuningData->WorldKillDepth; // [Claude]
 	ApplySphereMeshMass();
 	ApplyBallSize();        // [Claude]
 	ApplyCameraArmLength(); // [Claude]

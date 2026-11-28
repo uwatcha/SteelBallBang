@@ -8,10 +8,6 @@
 
 #include "Components/BoxComponent.h"
 #include "Components/ChildActorComponent.h"
-#include "GameFramework/DamageType.h"
-#include "GameFramework/Pawn.h"
-#include "Kismet/GameplayStatics.h"
-#include "EngineUtils.h"
 
 #include "Components/DynamicMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -46,8 +42,7 @@ namespace
 
 ABallRoom::ABallRoom()
 {
-	// 落下死の判定を毎フレーム見る（ゲーム中だけ）
-	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bCanEverTick = false;
 
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	Root->SetMobility(EComponentMobility::Static);
@@ -68,12 +63,12 @@ ABallRoom::ABallRoom()
 	// PlayerStart は静的（Static）なので、付ける側も静的にしないと子アクターを部屋に付けられない
 	CheckpointActor->SetMobility(EComponentMobility::Static);
 
-	KillArea = CreateDefaultSubobject<UBoxComponent>(TEXT("KillArea"));
-	KillArea->SetupAttachment(Root);
-	KillArea->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	KillArea->SetGenerateOverlapEvents(false);
-	KillArea->SetHiddenInGame(true);
-	KillArea->ShapeColor = FColor::Red;
+	SafeArea = CreateDefaultSubobject<UBoxComponent>(TEXT("SafeArea"));
+	SafeArea->SetupAttachment(Root);
+	SafeArea->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	SafeArea->SetGenerateOverlapEvents(false);
+	SafeArea->SetHiddenInGame(true);
+	SafeArea->ShapeColor = FColor::Cyan;
 
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> BasicMat(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	if (BasicMat.Succeeded())
@@ -127,7 +122,7 @@ void ABallRoom::Rebuild()
 
 	FitDoors();
 	ApplyCheckpoint();
-	ApplyKillArea();
+	ApplySafeArea();
 }
 
 void ABallRoom::BeginPlay()
@@ -146,11 +141,22 @@ void ABallRoom::GetFloorZRange(float& OutMin, float& OutMax) const
 	OutMax = FMath::Max(Z0, Z1);
 }
 
-float ABallRoom::GetKillZ() const
+void ABallRoom::GetSafeZoneBox(FVector& OutCenter, FVector& OutHalfExtent) const
 {
 	float MinZ, MaxZ;
 	GetFloorZRange(MinZ, MaxZ);
-	return MinZ - GetWallBottomDepth() - KillDepth;
+	const float Bottom = MinZ - GetWallBottomDepth() - SafeZoneDepth;
+	const float Top = MaxZ + WallHeight + SafeZoneTopMargin;
+	OutCenter = GetCenterOffset() + FVector(0.f, 0.f, (Bottom + Top) * 0.5f);
+	OutHalfExtent = FVector(RoomSize.X * 0.5f + SafeZoneMargin, RoomSize.Y * 0.5f + SafeZoneMargin, (Top - Bottom) * 0.5f);
+}
+
+float ABallRoom::GetLowestFloorBottomWorldZ() const
+{
+	float MinZ, MaxZ;
+	GetFloorZRange(MinZ, MaxZ);
+	// 部屋は Z 軸まわりにしか回さない前提なので、高さはアクターの Z に足すだけでよい
+	return GetActorLocation().Z + GetCenterOffset().Z + MinZ - GetWallBottomDepth();
 }
 
 void ABallRoom::ApplyCheckpoint()
@@ -188,14 +194,12 @@ void ABallRoom::ApplyCheckpoint()
 	Checkpoint->SetRoomArea(FTransform(RoomTM.GetRotation(), RoomTM.TransformPositionNoScale(AreaCenter)), HalfExtent);
 }
 
-void ABallRoom::ApplyKillArea()
+void ABallRoom::ApplySafeArea()
 {
-	KillArea->SetVisibility(bKillZone);
-	if (!bKillZone) return;
-	// 判定の箱をそのまま表示する（上面が GetKillZ()、高さ KillZoneHeight）
-	const float HalfHeight = KillZoneHeight * 0.5f;
-	KillArea->SetRelativeLocation(GetCenterOffset() + FVector(0.f, 0.f, GetKillZ() - HalfHeight));
-	KillArea->SetBoxExtent(FVector(RoomSize.X * 0.5f * KillZoneScale, RoomSize.Y * 0.5f * KillZoneScale, HalfHeight));
+	FVector Center, HalfExtent;
+	GetSafeZoneBox(Center, HalfExtent);
+	SafeArea->SetRelativeLocation(Center);
+	SafeArea->SetBoxExtent(HalfExtent);
 }
 
 void ABallRoom::SetCheckpointToOpening()
@@ -226,38 +230,12 @@ void ABallRoom::SetCheckpointToOpening()
 #endif
 }
 
-bool ABallRoom::IsInsideRoom(const FVector& WorldLocation) const
+bool ABallRoom::IsInsideSafeZone(const FVector& WorldLocation) const
 {
-	const FVector Local = GetActorTransform().InverseTransformPositionNoScale(WorldLocation) - GetCenterOffset();
-	if (FMath::Abs(Local.X) > RoomSize.X * 0.5f || FMath::Abs(Local.Y) > RoomSize.Y * 0.5f) return false;
-	const float FloorZ = GetFloorZ(Local.X);
-	// 床がない部屋や、床の穴から落ちた鉄球は、床の上面より下なので部屋の外とみなす
-	return Local.Z >= FloorZ && Local.Z <= FloorZ + WallHeight;
-}
-
-void ABallRoom::Tick(float DeltaSeconds)
-{
-	Super::Tick(DeltaSeconds);
-	if (!bKillZone) return;
-
-	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
-	if (!IsValid(Pawn)) return;
-
-	// 鉄球の位置を、部屋の中心を原点にした座標にする
-	const FVector Local = GetActorTransform().InverseTransformPositionNoScale(Pawn->GetActorLocation()) - GetCenterOffset();
-	const float HalfX = RoomSize.X * 0.5f * KillZoneScale;
-	const float HalfY = RoomSize.Y * 0.5f * KillZoneScale;
-	if (FMath::Abs(Local.X) <= HalfX && FMath::Abs(Local.Y) <= HalfY && Local.Z < GetKillZ() && Local.Z > GetKillZ() - KillZoneHeight)
-	{
-		// どこかの部屋の中にいるなら死なない（広げた判定が、低い位置にある隣の部屋に重なっている場合）
-		const FVector BallLocation = Pawn->GetActorLocation();
-		for (TActorIterator<ABallRoom> It(GetWorld()); It; ++It)
-		{
-			if (It->IsInsideRoom(BallLocation)) return;
-		}
-		// World Settings の Kill Z と同じ処理（鉄球が Die してリスポーンする）
-		Pawn->FellOutOfWorld(*GetDefault<UDamageType>());
-	}
+	FVector Center, HalfExtent;
+	GetSafeZoneBox(Center, HalfExtent);
+	const FVector Local = GetActorTransform().InverseTransformPositionNoScale(WorldLocation) - Center;
+	return FMath::Abs(Local.X) <= HalfExtent.X && FMath::Abs(Local.Y) <= HalfExtent.Y && FMath::Abs(Local.Z) <= HalfExtent.Z;
 }
 
 void ABallRoom::BuildFloor()
