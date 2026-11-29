@@ -102,21 +102,19 @@ void ABallSlopeRoom::AddSlopedSlab(float X0, float X1, float Y0, float Y1, float
 
 void ABallSlopeRoom::BuildFloor()
 {
-	// 床の範囲の決め方は ABallRoom::BuildFloor と同じ（壁がある面は壁の厚さの半分だけ縮める）
-	const float HalfT = WallThickness * 0.5f;
-	const float X0 = -RoomSize.X * 0.5f + (bWallMinusX ? HalfT : 0.f);
-	const float X1 =  RoomSize.X * 0.5f - (bWallPlusX  ? HalfT : 0.f);
-	const float Y0 = -RoomSize.Y * 0.5f + (bWallMinusY ? HalfT : 0.f);
-	const float Y1 =  RoomSize.Y * 0.5f - (bWallPlusY  ? HalfT : 0.f);
+	// 床の範囲の決め方は ABallRoom::BuildFloor と同じ（壁がある面は壁の厚さだけ縮める）
+	const float X0 = -RoomSize.X * 0.5f + GetFloorInset(ERoomSide::MinusX);
+	const float X1 =  RoomSize.X * 0.5f - GetFloorInset(ERoomSide::PlusX);
+	const float Y0 = -RoomSize.Y * 0.5f + GetFloorInset(ERoomSide::MinusY);
+	const float Y1 =  RoomSize.Y * 0.5f - GetFloorInset(ERoomSide::PlusY);
 	AddSlopedSlab(X0, X1, Y0, Y1, 0.f, FloorThickness, /*bAsFloor=*/true);
 }
 
 void ABallSlopeRoom::BuildCeiling()
 {
-	// 床と平行に、壁の高さの位置に置く（壁の外側まで覆う）
-	const float HalfT = WallThickness * 0.5f;
-	AddSlopedSlab(-RoomSize.X * 0.5f - HalfT, RoomSize.X * 0.5f + HalfT,
-		-RoomSize.Y * 0.5f - HalfT, RoomSize.Y * 0.5f + HalfT,
+	// 床と平行に、壁の高さの位置に置く（部屋の外周 = 壁の外側の面まで覆う）
+	AddSlopedSlab(-RoomSize.X * 0.5f, RoomSize.X * 0.5f,
+		-RoomSize.Y * 0.5f, RoomSize.Y * 0.5f,
 		WallHeight + CeilingThickness, CeilingThickness, /*bAsFloor=*/false);
 }
 

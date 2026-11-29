@@ -6,6 +6,7 @@
 #include "BallDoor.h"
 #include "BallCheckpoint.h"
 #include "DrawDebugHelpers.h"
+#include "EngineUtils.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/ChildActorComponent.h"
@@ -26,6 +27,32 @@ namespace
 
 	// エンジン標準の Cube は 100cm 角で中心が原点
 	constexpr float CubeSize = 100.f;
+
+	// 面の外向きの向き（部屋のローカル座標）
+	FVector RoomSideDir(ERoomSide Side)
+	{
+		switch (Side)
+		{
+		case ERoomSide::PlusX:  return FVector( 1.f, 0.f, 0.f);
+		case ERoomSide::MinusX: return FVector(-1.f, 0.f, 0.f);
+		case ERoomSide::PlusY:  return FVector(0.f,  1.f, 0.f);
+		case ERoomSide::MinusY: return FVector(0.f, -1.f, 0.f);
+		}
+		return FVector::ForwardVector;
+	}
+
+	// 外向きの向き（部屋のローカル座標、XY の軸に近いもの）から面を選ぶ
+	ERoomSide RoomSideFromDir(const FVector& Dir)
+	{
+		if (FMath::Abs(Dir.X) >= FMath::Abs(Dir.Y))
+		{
+			return Dir.X >= 0.f ? ERoomSide::PlusX : ERoomSide::MinusX;
+		}
+		return Dir.Y >= 0.f ? ERoomSide::PlusY : ERoomSide::MinusY;
+	}
+
+	// いま作り直しの連鎖の途中にある部屋（つながりが輪になっていても無限に作り直さないため）
+	TSet<const ABallRoom*> RoomsBeingLinked;
 
 	UInstancedStaticMeshComponent* MakeBoxes(AActor* Owner, USceneComponent* Parent, const TCHAR* Name, UStaticMesh* Mesh)
 	{
@@ -79,10 +106,178 @@ ABallRoom::ABallRoom()
 	}
 }
 
+void ABallRoom::PostActorCreated()
+{
+	Super::PostActorCreated();
+	// 新しく置いた部屋は、最初から新しい仕様（壁が Room Size の内側）
+	RoomLayoutVersion = 1;
+}
+
+void ABallRoom::PostLoad()
+{
+	Super::PostLoad();
+#if WITH_EDITOR
+	// 古い仕様（壁が境界線の上に立つ）で保存された部屋は、外側の大きさが変わらないように Room Size を壁の厚さぶん（100）大きくする
+	if (RoomLayoutVersion < 1 && !HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject) && !IsTemplate())
+	{
+		UWorld* World = GetWorld();
+		if (World == nullptr || !World->IsGameWorld())
+		{
+			RoomSize += FVector2D(100.f, 100.f);
+			RoomLayoutVersion = 1;
+			bRoomLayoutMigrated = true;
+			UE_LOG(LogTemp, Display, TEXT("BallRoom %s: Room Size を +100 しました（壁を内側に入れる仕様変更）"), *GetName());
+		}
+	}
+#endif
+}
+
 void ABallRoom::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
+#if WITH_EDITOR
+	if (bRoomLayoutMigrated)
+	{
+		bRoomLayoutMigrated = false;
+		MarkPackageDirty();
+	}
+#endif
+	// 位置と、消す壁を先に決めてから組み立てる（扉もこの部屋の新しい位置に合わせる）
+	RoomsBeingLinked.Add(this);
+	ApplyLink();
 	Rebuild();
+	UpdateLinkedRooms();
+	RoomsBeingLinked.Remove(this);
+}
+
+bool& ABallRoom::WallFlag(ERoomSide Side)
+{
+	switch (Side)
+	{
+	case ERoomSide::PlusX:  return bWallPlusX;
+	case ERoomSide::MinusX: return bWallMinusX;
+	case ERoomSide::PlusY:  return bWallPlusY;
+	case ERoomSide::MinusY: return bWallMinusY;
+	}
+	return bWallPlusX;
+}
+
+void ABallRoom::ApplyLink()
+{
+	UWorld* World = GetWorld();
+	if (!World || World->IsGameWorld())
+	{
+		return;
+	}
+
+	// つなげられるか（相手がいて、自分自身でなく、つながりが輪になっていない）
+	bool bCanLink = (LinkTo != nullptr);
+	if (LinkTo == this)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BallRoom %s: Link To に自分自身は入れられません"), *GetName());
+		bCanLink = false;
+	}
+	else if (bCanLink)
+	{
+		// つながりをたどって自分に戻ってくるなら（輪になっているなら）、位置を決められないので何もしない
+		const ABallRoom* Room = LinkTo;
+		for (int32 Step = 0; Room != nullptr && Step < 256; ++Step)
+		{
+			if (Room == this)
+			{
+				UE_LOG(LogTemp, Warning, TEXT("BallRoom %s: Link To のつながりが輪になっています。どこかの Link To を空にしてください"), *GetName());
+				bCanLink = false;
+				break;
+			}
+			Room = Room->LinkTo;
+		}
+	}
+
+	// 相手の部屋のどの辺にくっつくかと、この部屋の向き（相手から見た回転）、相手の方を向いているこの部屋の面
+	const FVector Dir = RoomSideDir(LinkSide);
+	const float RelYaw = 90.f * static_cast<float>(static_cast<uint8>(LinkYaw));
+	const FQuat RelRot = FRotator(0.f, RelYaw, 0.f).Quaternion();
+	const ERoomSide MySide = RoomSideFromDir(RelRot.UnrotateVector(-Dir));
+
+	// ---- 重なる側の自分の壁の自動オン・オフ ----
+	const bool bWantHide = bCanLink && bLinkHideMyWall;
+	// 前に自動で消した壁が、もう消す必要がない（面が変わった・つながりを外した・オプションをオフにした）なら元に戻す
+	if (bLinkHidWall && (!bWantHide || LinkHiddenSide != MySide))
+	{
+		WallFlag(LinkHiddenSide) = true;
+		bLinkHidWall = false;
+	}
+	// 消したい面の壁がオンなら消して覚えておく。自分でオフにしていた壁は覚えない（あとで勝手にオンにしないため）
+	if (bWantHide && !bLinkHidWall && WallFlag(MySide))
+	{
+		WallFlag(MySide) = false;
+		bLinkHidWall = true;
+		LinkHiddenSide = MySide;
+	}
+
+	if (!bCanLink)
+	{
+		return;
+	}
+
+	// ---- 位置と向き（相手の部屋のローカル座標で計算する） ----
+	const ABallRoom* Base = LinkTo;
+	if (!Base->GetActorScale3D().Equals(FVector::OneVector))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("BallRoom %s: Link To の部屋 %s の Scale が 1 ではありません。部屋の大きさは Scale ではなく Room Size で変えてください"), *GetName(), *Base->GetName());
+	}
+	// 相手の部屋の中心と、くっつく辺の上の点
+	const FVector BaseCenter = Base->GetCenterOffset();
+	const bool bBaseSideX = (LinkSide == ERoomSide::PlusX || LinkSide == ERoomSide::MinusX);
+	const float BaseHalf = bBaseSideX ? Base->RoomSize.X * 0.5f : Base->RoomSize.Y * 0.5f;
+	// LinkOffset は、+X/-X の辺なら相手の +Y 方向、+Y/-Y の辺なら相手の +X 方向に測る
+	const FVector Tangent = bBaseSideX ? FVector(0.f, 1.f, 0.f) : FVector(1.f, 0.f, 0.f);
+	const FVector EdgeXY = Dir * BaseHalf + Tangent * LinkOffset;
+	// 辺の上の、相手の床の上面の高さ
+	const float BaseEdgeZ = BaseCenter.Z + Base->GetFloorZ(EdgeXY.X);
+
+	const FVector MySideDir = RoomSideDir(MySide);
+	const float MyHalf = (MySide == ERoomSide::PlusX || MySide == ERoomSide::MinusX) ? RoomSize.X * 0.5f : RoomSize.Y * 0.5f;
+	// この部屋の、くっつく辺の真ん中での床の上面の高さ（この部屋の中心から見て）
+	const float MyEdgeZ = GetFloorZ(MySideDir.X * MyHalf);
+
+	// この部屋の中心: 辺から外向きに、この部屋の大きさの半分だけ離れた所。床の高さを辺でそろえる
+	FVector MyCenter = BaseCenter + EdgeXY + Dir * MyHalf;
+	MyCenter.Z = BaseEdgeZ - MyEdgeZ;
+	// アクターの位置 = 部屋の中心 - 中心のずれ（坂の部屋は始点）
+	const FVector MyActorLocal = MyCenter - RelRot.RotateVector(GetCenterOffset());
+
+	const FTransform BaseTM(Base->GetActorQuat(), Base->GetActorLocation());
+	const FVector NewLoc = BaseTM.TransformPositionNoScale(MyActorLocal);
+	const FQuat NewRot = Base->GetActorQuat() * RelRot;
+	if (!GetActorLocation().Equals(NewLoc, 0.01f) || !GetActorQuat().Equals(NewRot, 1.e-5f) || !GetActorScale3D().Equals(FVector::OneVector))
+	{
+		SetActorTransform(FTransform(NewRot, NewLoc, FVector::OneVector));
+#if WITH_EDITOR
+		MarkPackageDirty();
+#endif
+	}
+}
+
+void ABallRoom::UpdateLinkedRooms()
+{
+#if WITH_EDITOR
+	UWorld* World = GetWorld();
+	if (!World || World->IsGameWorld())
+	{
+		return;
+	}
+	for (TActorIterator<ABallRoom> It(World); It; ++It)
+	{
+		ABallRoom* Room = *It;
+		if (Room == this || Room->LinkTo != this || RoomsBeingLinked.Contains(Room) || Room->IsTemplate())
+		{
+			continue;
+		}
+		// 付いてくる部屋の OnConstruction の中で、位置合わせとその先の部屋の連鎖が行われる
+		Room->RerunConstructionScripts();
+	}
+#endif
 }
 
 void ABallRoom::Rebuild()
@@ -229,8 +424,9 @@ void ABallRoom::SetCheckpointToOpening()
 		return;
 	}
 	const FRoomOpening& Opening = Openings[CheckpointOpeningIndex];
-	const float HalfX = RoomSize.X * 0.5f;
-	const float HalfY = RoomSize.Y * 0.5f;
+	// 壁の厚さの真ん中から測る
+	const float HalfX = RoomSize.X * 0.5f - WallThickness * 0.5f;
+	const float HalfY = RoomSize.Y * 0.5f - WallThickness * 0.5f;
 	// 部屋の中心から見た位置と、部屋の内側を向く角度
 	FVector2D Local;
 	float Yaw = 0.f;
@@ -363,19 +559,31 @@ void ABallRoom::Tick(float DeltaSeconds)
 void ABallRoom::BuildFloor()
 {
 	{
-		// 壁がある面は壁の厚さの半分だけ縮めて、壁の内側に収める（壁が床の下まで伸びて縁を覆う）。
+		// 壁がある面は壁の厚さだけ縮めて、壁の内側に収める（壁が床の下まで伸びて縁を覆う）。
 		// 壁をオフにした面は縮めずに、境界線まで伸ばす
-		const float HalfT = WallThickness * 0.5f;
-		const float X0 = -RoomSize.X * 0.5f + (bWallMinusX ? HalfT : 0.f);
-		const float X1 =  RoomSize.X * 0.5f - (bWallPlusX  ? HalfT : 0.f);
-		const float Y0 = -RoomSize.Y * 0.5f + (bWallMinusY ? HalfT : 0.f);
-		const float Y1 =  RoomSize.Y * 0.5f - (bWallPlusY  ? HalfT : 0.f);
+		const float X0 = -RoomSize.X * 0.5f + GetFloorInset(ERoomSide::MinusX);
+		const float X1 =  RoomSize.X * 0.5f - GetFloorInset(ERoomSide::PlusX);
+		const float Y0 = -RoomSize.Y * 0.5f + GetFloorInset(ERoomSide::MinusY);
+		const float Y1 =  RoomSize.Y * 0.5f - GetFloorInset(ERoomSide::PlusY);
 		if (X1 > X0 && Y1 > Y0)
 		{
 			AddFloorBox(FVector((X0 + X1) * 0.5f, (Y0 + Y1) * 0.5f, -FloorThickness * 0.5f),
 				FVector(X1 - X0, Y1 - Y0, FloorThickness));
 		}
 	}
+}
+
+float ABallRoom::GetFloorInset(ERoomSide Side) const
+{
+	bool bWall = false;
+	switch (Side)
+	{
+	case ERoomSide::PlusX:  bWall = bWallPlusX; break;
+	case ERoomSide::MinusX: bWall = bWallMinusX; break;
+	case ERoomSide::PlusY:  bWall = bWallPlusY; break;
+	case ERoomSide::MinusY: bWall = bWallMinusY; break;
+	}
+	return bWall ? WallThickness : 0.f;
 }
 
 void ABallRoom::AddFloorBox(const FVector& Center, const FVector& Size, const FQuat& Rotation)
@@ -452,9 +660,9 @@ void ABallRoom::CutFloorHoles()
 
 void ABallRoom::BuildCeiling()
 {
-	// 壁の外側まで覆う
+	// 部屋の外周（壁の外側の面）まで覆う
 	AddBox(FloorBoxes, FVector(0.f, 0.f, WallHeight + CeilingThickness * 0.5f),
-		FVector(RoomSize.X + WallThickness, RoomSize.Y + WallThickness, CeilingThickness));
+		FVector(RoomSize.X, RoomSize.Y, CeilingThickness));
 }
 
 void ABallRoom::BuildWall(ERoomSide Side)
@@ -464,20 +672,20 @@ void ABallRoom::BuildWall(ERoomSide Side)
 		return;
 	}
 
-	// ±Y の壁は角まで含めて長く、±X の壁はその間に収める。
-	// 相手の面の壁がオフなら、角を作らずに境界線で止める
+	// 壁は Room Size の内側に立つ（外側の面が境界線）。
+	// ±Y の壁は角まで含めて境界線から境界線まで、±X の壁はその間（±Y の壁の内側の面まで）に収める
 	const bool bAlongX = (Side == ERoomSide::PlusY || Side == ERoomSide::MinusY);
 	const float HalfT = WallThickness * 0.5f;
 	float UMin, UMax;
 	if (bAlongX)
 	{
-		UMin = -RoomSize.X * 0.5f - (bWallMinusX ? HalfT : 0.f);
-		UMax =  RoomSize.X * 0.5f + (bWallPlusX  ? HalfT : 0.f);
+		UMin = -RoomSize.X * 0.5f;
+		UMax =  RoomSize.X * 0.5f;
 	}
 	else
 	{
-		UMin = -RoomSize.Y * 0.5f + (bWallMinusY ? HalfT : 0.f);
-		UMax =  RoomSize.Y * 0.5f - (bWallPlusY  ? HalfT : 0.f);
+		UMin = -RoomSize.Y * 0.5f + (bWallMinusY ? WallThickness : 0.f);
+		UMax =  RoomSize.Y * 0.5f - (bWallPlusY  ? WallThickness : 0.f);
 	}
 	if (UMax - UMin <= KINDA_SMALL_NUMBER)
 	{
@@ -488,14 +696,14 @@ void ABallRoom::BuildWall(ERoomSide Side)
 	// （高さはすべて、その場所の床の上面からの高さ。坂の部屋では区間ごとに床の高さを足す）
 	const float WallBottom = bFloor ? -GetWallBottomDepth() : 0.f;
 
-	// 壁の中心線の位置（壁と直交する方向）
+	// 壁の厚さの真ん中の位置（壁と直交する方向）。壁は境界線から内側に壁の厚さぶん
 	float Normal = 0.f;
 	switch (Side)
 	{
-	case ERoomSide::PlusX:  Normal =  RoomSize.X * 0.5f; break;
-	case ERoomSide::MinusX: Normal = -RoomSize.X * 0.5f; break;
-	case ERoomSide::PlusY:  Normal =  RoomSize.Y * 0.5f; break;
-	case ERoomSide::MinusY: Normal = -RoomSize.Y * 0.5f; break;
+	case ERoomSide::PlusX:  Normal =  RoomSize.X * 0.5f - HalfT; break;
+	case ERoomSide::MinusX: Normal = -RoomSize.X * 0.5f + HalfT; break;
+	case ERoomSide::PlusY:  Normal =  RoomSize.Y * 0.5f - HalfT; break;
+	case ERoomSide::MinusY: Normal = -RoomSize.Y * 0.5f + HalfT; break;
 	}
 
 	// この面の穴を、壁に沿った区間 [U0,U1] と高さの区間 [Z0,Z1] にする
@@ -610,15 +818,17 @@ void ABallRoom::FitDoors()
 			continue;
 		}
 
-		// 扉の足元（穴の下端の中心、壁の中心線上）と向き（扉のローカル X = 壁の厚さ方向）
+		// 扉の足元（穴の下端の中心、壁の厚さの真ん中）と向き（扉のローカル X = 壁の厚さ方向）
+		const float HX = RoomSize.X * 0.5f - WallThickness * 0.5f;
+		const float HY = RoomSize.Y * 0.5f - WallThickness * 0.5f;
 		FVector Local = FVector::ZeroVector;
 		float Yaw = 0.f;
 		switch (O.Side)
 		{
-		case ERoomSide::PlusX:  Local = FVector( RoomSize.X * 0.5f, O.Offset, O.Bottom); Yaw = 0.f;  break;
-		case ERoomSide::MinusX: Local = FVector(-RoomSize.X * 0.5f, O.Offset, O.Bottom); Yaw = 0.f;  break;
-		case ERoomSide::PlusY:  Local = FVector(O.Offset,  RoomSize.Y * 0.5f, O.Bottom); Yaw = 90.f; break;
-		case ERoomSide::MinusY: Local = FVector(O.Offset, -RoomSize.Y * 0.5f, O.Bottom); Yaw = 90.f; break;
+		case ERoomSide::PlusX:  Local = FVector( HX, O.Offset, O.Bottom); Yaw = 0.f;  break;
+		case ERoomSide::MinusX: Local = FVector(-HX, O.Offset, O.Bottom); Yaw = 0.f;  break;
+		case ERoomSide::PlusY:  Local = FVector(O.Offset,  HY, O.Bottom); Yaw = 90.f; break;
+		case ERoomSide::MinusY: Local = FVector(O.Offset, -HY, O.Bottom); Yaw = 90.f; break;
 		}
 
 		// 穴の下端は、その場所の床の上面から測る。部屋の中心のずれも足す

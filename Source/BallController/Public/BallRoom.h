@@ -1,7 +1,7 @@
 // Author: Claude（Claude が実装。README.md「実装者の記録」参照）
 // 床と4枚の壁（と天井）を数値から自動で組み立てる部屋。扉や通路の穴は Openings で指定する。
-// アクターの位置 = 床の上面の中心。壁は部屋の境界線の上に立つ（厚さの半分ずつ内側と外側）ので、
-// RoomSize の間隔で並べると隣の部屋と壁の位置がぴったり重なる。重なる壁はどちらか片方を消す。
+// アクターの位置 = 床の上面の中心。Room Size = 壁の外側の面までの大きさ（壁は Room Size の内側に立つ）なので、
+// 隣の部屋と Room Size の間隔で並べるとぴったり接する。接する面の壁が2枚重なるときは、どちらか片方を消す。
 
 #pragma once
 
@@ -26,6 +26,16 @@ enum class ERoomSide : uint8
 	MinusX UMETA(DisplayName="-X（赤い矢印の逆）"),
 	PlusY  UMETA(DisplayName="+Y（緑の矢印の先）"),
 	MinusY UMETA(DisplayName="-Y（緑の矢印の逆）"),
+};
+
+// 隣の部屋につなげるときの、向きの回し方（基準の部屋から見た回転）
+UENUM(BlueprintType)
+enum class ERoomLinkYaw : uint8
+{
+	Yaw0   UMETA(DisplayName="0°（基準の部屋と同じ向き）"),
+	Yaw90  UMETA(DisplayName="90°"),
+	Yaw180 UMETA(DisplayName="180°"),
+	Yaw270 UMETA(DisplayName="270°"),
 };
 
 // 壁にあける穴（扉・通路用）
@@ -100,6 +110,8 @@ public:
 	ABallRoom();
 
 	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void PostActorCreated() override;
+	virtual void PostLoad() override;
 
 	virtual void Tick(float DeltaSeconds) override;
 	// エディタのビューポートでも Tick する（選んでいる坂の部屋の生存範囲を線で描くため）
@@ -129,7 +141,7 @@ protected:
 
 	// ===== 寸法（既定値が全部屋の標準。変えたい部屋だけ詳細パネルで上書きする） =====
 
-	// 部屋の大きさ (cm)。X = 赤い矢印方向、Y = 緑の矢印方向。壁の中心線どうしの距離
+	// 部屋の大きさ (cm)。X = 赤い矢印方向、Y = 緑の矢印方向。壁の外側の面どうしの距離（部屋の内側は壁の厚さぶん小さい）
 	UPROPERTY(EditAnywhere, Category="Room|Size")
 	FVector2D RoomSize = FVector2D(4000.f, 4000.f);
 
@@ -220,7 +232,7 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Room|Checkpoint", meta=(EditCondition="bCheckpoint", ClampMin="0"))
 	int32 CheckpointOpeningIndex = 0;
 
-	// 「Set Checkpoint To Opening」で、壁の中心線から部屋の内側へどれだけ入った位置にするか (cm)
+	// 「Set Checkpoint To Opening」で、壁の厚さの真ん中から部屋の内側へどれだけ入った位置にするか (cm)
 	UPROPERTY(EditAnywhere, Category="Room|Checkpoint", meta=(EditCondition="bCheckpoint", ClampMin="0.0"))
 	float CheckpointInset = 300.f;
 
@@ -228,7 +240,7 @@ protected:
 	// 部屋を覆う箱（水色）。鉄球が、どの BallRoom の生存範囲にも入っていないと死ぬ（判定は GameMode が行う）。
 	// 隣の部屋の生存範囲とは重なってよい。部屋から横や下に飛び出して範囲を出ると、その瞬間に死ぬ
 
-	// 生存範囲を、部屋の大きさ（壁の中心線どうしの範囲）から横にどれだけ広げるか (cm)。
+	// 生存範囲を、部屋の大きさ（壁の外側の面どうしの範囲）から横にどれだけ広げるか (cm)。
 	// 隣の部屋との間にすき間があると、扉を通るときにどちらの範囲にも入らず死ぬので、すき間より大きくしておく
 	// （今のレベルは隣の部屋の壁と 50cm 離れているので、初期値 100）
 	UPROPERTY(EditAnywhere, Category="Room|SafeZone", meta=(ClampMin="0.0"))
@@ -242,6 +254,50 @@ protected:
 	// 生存範囲の上面を、壁の上端からどれだけ上にするか (cm)。バンパーで跳ねても死なないように。坂の部屋では上面も坂に沿う
 	UPROPERTY(EditAnywhere, Category="Room|SafeZone", meta=(ClampMin="0.0"))
 	float SafeZoneTopMargin = 1000.f;
+
+	// ===== 隣の部屋とつなげる（エディタ上だけ。位置と向きを自動で決める） =====
+	// Link To に部屋を入れると、この部屋はその部屋の Link Side の辺にぴったりくっつく。
+	// 基準の部屋の大きさや位置を変えると、この部屋も自動で動く（この部屋につながる部屋も連鎖して動く）。
+	// つないでいる間は、この部屋を手で動かしても元の位置に戻る。外すときは Link To を空にする
+
+	// くっつく相手の部屋（スポイトでレベル上の BallRoom / BallSlopeRoom を選ぶ）。空ならつながない
+	UPROPERTY(EditInstanceOnly, Category="Room|Link")
+	TObjectPtr<ABallRoom> LinkTo;
+
+	// 相手の部屋のどの辺にくっつくか（相手の部屋の矢印の向きで見る）
+	UPROPERTY(EditInstanceOnly, Category="Room|Link", meta=(EditCondition="LinkTo != nullptr"))
+	ERoomSide LinkSide = ERoomSide::PlusY;
+
+	// 辺に沿って、部屋の中心どうしをどれだけずらすか (cm)。0 なら辺の真ん中にそろう。
+	// （+X/-X の辺なら相手の Y 方向、+Y/-Y の辺なら相手の X 方向）
+	UPROPERTY(EditInstanceOnly, Category="Room|Link", meta=(EditCondition="LinkTo != nullptr"))
+	float LinkOffset = 0.f;
+
+	// この部屋の向きを、相手の部屋からどれだけ回すか。坂の向きを変えたいときなどに使う
+	UPROPERTY(EditInstanceOnly, Category="Room|Link", meta=(EditCondition="LinkTo != nullptr"))
+	ERoomLinkYaw LinkYaw = ERoomLinkYaw::Yaw0;
+
+	// オンなら、相手と重なる側のこの部屋の壁を自動で消す（Room|Parts のチェックが外れる）。
+	// Link Side や Link Yaw を変えて重なる側が変わったとき、Link To を空にしたとき、このオプションをオフにしたときは、
+	// 自動で消した壁は自動で元に戻る。自分で Room|Parts のチェックを外した壁には手を付けない。
+	// 境目の壁は相手の部屋のものになるので、境目の扉の穴（Openings）と扉は相手の部屋に登録する。
+	// この部屋の壁を残したいときはオフにして、相手の部屋の Room|Parts で壁を消す
+	UPROPERTY(EditInstanceOnly, Category="Room|Link", meta=(EditCondition="LinkTo != nullptr"))
+	bool bLinkHideMyWall = true;
+
+	// 連結がこの部屋の壁を自動で消している（消す前はオンだった）か、と消した面。元に戻すために保存する（表示しない）
+	UPROPERTY()
+	bool bLinkHidWall = false;
+
+	// 部屋の寸法の仕様の版。0 = 壁が境界線の上に立つ古い仕様（読み込んだときに Room Size を +100 して 1 にする）、1 = 壁が Room Size の内側。
+	// 新しく置いた部屋は PostActorCreated で 1 になる。古い保存データにはこの値がないので、既定値 0 で読み込まれる
+	UPROPERTY()
+	int32 RoomLayoutVersion = 0;
+
+	// 読み込みで Room Size を直した（OnConstruction で保存が必要な印を付ける）
+	bool bRoomLayoutMigrated = false;
+	UPROPERTY()
+	ERoomSide LinkHiddenSide = ERoomSide::PlusX;
 
 	// ===== 見た目 =====
 
@@ -308,6 +364,9 @@ protected:
 	// アクターの位置から見た、部屋の中心の位置 (cm)。坂の部屋は始点をアクターの位置にするためにずらす
 	virtual FVector GetCenterOffset() const { return FVector::ZeroVector; }
 
+	// 床の端を、その面の境界線からどれだけ内側で止めるか (cm)。壁があれば壁の厚さ（壁の内側の面）、なければ 0（境界線まで伸ばす）
+	float GetFloorInset(ERoomSide Side) const;
+
 	// 中心とサイズ (cm) と向きを指定して箱を1つ追加する（ローカル座標）
 	static void AddBox(UInstancedStaticMeshComponent* ISM, const FVector& Center, const FVector& Size, const FQuat& Rotation = FQuat::Identity);
 
@@ -331,6 +390,15 @@ private:
 
 	// 部屋の床の一番低い高さと高い高さ（部屋の中心を原点にしたローカル座標）
 	void GetFloorZRange(float& OutMin, float& OutMax) const;
+
+	// Link To の部屋の辺にくっつくように、この部屋の位置と向きを決める（エディタ上だけ）
+	void ApplyLink();
+
+	// この部屋を Link To にしている部屋を、作り直して付いてこさせる（エディタ上だけ）
+	void UpdateLinkedRooms();
+
+	// 面に対応する壁のオン・オフ（bWallPlusX など）
+	bool& WallFlag(ERoomSide Side);
 
 	// 穴に登録された扉を、穴の位置・向き・大きさに合わせる（エディタ上だけ）
 	void FitDoors();
