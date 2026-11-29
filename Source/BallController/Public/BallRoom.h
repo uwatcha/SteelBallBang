@@ -273,11 +273,17 @@ protected:
 	UPROPERTY(EditInstanceOnly, Category="Room|Link", meta=(EditCondition="LinkTo != nullptr"))
 	float LinkOffset = 0.f;
 
+	// 相手の部屋の辺から、この部屋をどれだけ離すか (cm)。辺に直角な方向（相手の部屋から遠ざかる向き）に測る。
+	// 0 ならぴったりくっつく。0 より大きいと、2つの部屋の壁の間にすき間ができる（すき間には床がないので、鉄球は落ちる）。
+	// すき間があると壁は重ならないので、Link Hide My Wall がオンでもこの部屋の壁は消さない（自動で消していた壁は元に戻る）
+	UPROPERTY(EditInstanceOnly, Category="Room|Link", meta=(EditCondition="LinkTo != nullptr", ClampMin="0.0", Units="cm"))
+	float LinkGap = 0.f;
+
 	// この部屋の向きを、相手の部屋からどれだけ回すか。坂の向きを変えたいときなどに使う
 	UPROPERTY(EditInstanceOnly, Category="Room|Link", meta=(EditCondition="LinkTo != nullptr"))
 	ERoomLinkYaw LinkYaw = ERoomLinkYaw::Yaw0;
 
-	// オンなら、相手と重なる側のこの部屋の壁を自動で消す（Room|Parts のチェックが外れる）。
+	// オンなら、相手と重なる側のこの部屋の壁を自動で消す（Room|Parts のチェックが外れる）。Link Gap が 0 のときだけ消す。
 	// Link Side や Link Yaw を変えて重なる側が変わったとき、Link To を空にしたとき、このオプションをオフにしたときは、
 	// 自動で消した壁は自動で元に戻る。自分で Room|Parts のチェックを外した壁には手を付けない。
 	// 境目の壁は相手の部屋のものになるので、境目の扉の穴（Openings）と扉は相手の部屋に登録する。

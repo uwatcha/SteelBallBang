@@ -200,7 +200,8 @@ void ABallRoom::ApplyLink()
 	const ERoomSide MySide = RoomSideFromDir(RelRot.UnrotateVector(-Dir));
 
 	// ---- 重なる側の自分の壁の自動オン・オフ ----
-	const bool bWantHide = bCanLink && bLinkHideMyWall;
+	// 相手から離して置く（Link Gap > 0）ときは壁が重ならないので消さない
+	const bool bWantHide = bCanLink && bLinkHideMyWall && LinkGap <= KINDA_SMALL_NUMBER;
 	// 前に自動で消した壁が、もう消す必要がない（面が変わった・つながりを外した・オプションをオフにした）なら元に戻す
 	if (bLinkHidWall && (!bWantHide || LinkHiddenSide != MySide))
 	{
@@ -241,8 +242,9 @@ void ABallRoom::ApplyLink()
 	// この部屋の、くっつく辺の真ん中での床の上面の高さ（この部屋の中心から見て）
 	const float MyEdgeZ = GetFloorZ(MySideDir.X * MyHalf);
 
-	// この部屋の中心: 辺から外向きに、この部屋の大きさの半分だけ離れた所。床の高さを辺でそろえる
-	FVector MyCenter = BaseCenter + EdgeXY + Dir * MyHalf;
+	// この部屋の中心: 辺から外向きに、Link Gap + この部屋の大きさの半分だけ離れた所。床の高さを辺でそろえる
+	const float Gap = FMath::Max(LinkGap, 0.f);
+	FVector MyCenter = BaseCenter + EdgeXY + Dir * (Gap + MyHalf);
 	MyCenter.Z = BaseEdgeZ - MyEdgeZ;
 	// アクターの位置 = 部屋の中心 - 中心のずれ（坂の部屋は始点）
 	const FVector MyActorLocal = MyCenter - RelRot.RotateVector(GetCenterOffset());
