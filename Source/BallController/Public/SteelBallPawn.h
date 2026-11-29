@@ -42,6 +42,9 @@ private:
 	// [Claude] 速度の上限を MaxSpeed の何倍にするか。SetMaxSpeedRate() で設定する
 	float MaxSpeedRate = 1.f;
 	
+	// [Claude] 能力などが速度の上限にかける倍率。かけた側の名前ごとに覚え、全部を掛け合わせる（SetSpeedCapMultiplier）
+	TMap<FName, float> SpeedCapMultipliers;
+	
 	// 調整値をまとめたDataAsset (ForceVectorScale, UseAcceleration, Mass など)
 	// パラメータは全てDataAssetで調整し、ApplyTuningData() で下のフィールドにコピーされる
 	UPROPERTY(EditAnywhere, Category="Parameter")
@@ -132,6 +135,9 @@ protected:
 	
 	// エディタ上で配置・変更された時にも呼ばれる。詳細パネルの表示に反映するため
 	virtual void OnConstruction(const FTransform& Transform) override;
+	
+	// [Claude] UE 標準の入力の登録場所。鉄球に付いている能力（UBallAbilityComponent）のキーをここで登録する
+	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 
 public:	
 	virtual void Tick(float DeltaTime) override;
@@ -148,8 +154,23 @@ public:
 	
 	/// [Claude] 速度の上限を MaxSpeed の何倍にするか (0〜1)。CursorController がカーソルの距離から毎フレーム設定する
 	void SetMaxSpeedRate(float Rate) { MaxSpeedRate = FMath::Max(0.f, Rate); }
-	/// [Claude] 今の速度の上限 (MaxSpeed * MaxSpeedRate)
-	float GetCurrentMaxSpeed() const { return MaxSpeed * MaxSpeedRate; }
+	/// [Claude] 今の速度の上限 (MaxSpeed * MaxSpeedRate * 能力などの倍率)
+	float GetCurrentMaxSpeed() const { return MaxSpeed * MaxSpeedRate * GetSpeedCapMultiplier(); }
+	
+	// ====== [Claude] 鉄球の速さの決まりはここに集める ======
+	// 鉄球の速さを変えたいもの（能力・坂の部屋など）は、速度を直接書き換えずにこの関数を使う。
+	// そうすると、たとえばスピードブースターの倍率が、坂の下る速さの上限にも自動で効く
+	
+	/// 速度の上限に倍率をかける。Source はかけた側の名前（例: "SpeedBooster"）。同じ Source で呼び直すと上書き
+	void SetSpeedCapMultiplier(FName Source, float Multiplier);
+	/// SetSpeedCapMultiplier でかけた倍率を外す
+	void ClearSpeedCapMultiplier(FName Source);
+	/// 今かかっている倍率を全部掛け合わせたもの（何もなければ 1）
+	float GetSpeedCapMultiplier() const;
+	
+	/// 坂の部屋が、鉄球が坂の上にいる間に毎フレーム呼ぶ。DownhillDir = 坂を下る向き（坂の面に沿った単位ベクトル）。
+	/// bLimit なら下る速さを MaxDownhillSpeed × GetSpeedCapMultiplier() までに、bNoReverse なら登る向きの速さを 0 にする
+	void ApplySlopeSpeedLimit(const FVector& DownhillDir, bool bLimit, float MaxDownhillSpeed, bool bNoReverse);
 	
 	// [Claude] 死ぬ。カメラをその場に残し、鉄球は操作できないまま落ち続ける（消すのはリスポーンのとき）
 	void Die();

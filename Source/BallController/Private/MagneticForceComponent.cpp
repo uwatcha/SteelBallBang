@@ -2,24 +2,19 @@
 // マグネティックフォース（MF）。鉄球の BP に付けるコンポーネント。
 
 #include "MagneticForceComponent.h"
+#include "BallDebug.h" // [Claude] 画面のデバッグ表示を sbb.Debug で出し分ける
 
 #include "BallLog.h"
 #include "BallIronBox.h"
 #include "BallAbilitySubsystem.h"
 #include "MyPrimaryDataAsset.h"
 #include "DrawDebugHelpers.h"
-#include "EnhancedInputComponent.h"
-#include "EnhancedInputSubsystems.h"
-#include "InputAction.h"
-#include "InputMappingContext.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Engine/LocalPlayer.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Pawn.h"
-#include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -28,6 +23,7 @@ UMagneticForceComponent::UMagneticForceComponent()
 	PrimaryComponentTick.bCanEverTick = true;
 	// 物理の計算の前に力をかける
 	PrimaryComponentTick.TickGroup = TG_PrePhysics;
+	AbilityType = EBallAbility::MagneticForce;
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	if (SphereMesh.Succeeded())
@@ -66,13 +62,10 @@ void UMagneticForceComponent::BeginPlay()
 	{
 		SB_LOG(LogTemp, Warning, TEXT("MagneticForceComponent: FieldMaterial が空です（領域が不透明の白い球になります）"));
 	}
-
-	TryBindInput();
 }
 
 void UMagneticForceComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	UnbindInput();
 	Held.Reset();
 	if (FieldComponent)
 	{
@@ -82,78 +75,8 @@ void UMagneticForceComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
-void UMagneticForceComponent::TryBindInput()
+void UMagneticForceComponent::OnAbilityCompleted()
 {
-	const APawn* Pawn = Cast<APawn>(GetOwner());
-	APlayerController* PC = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr;
-	if (BoundController.Get() == PC) return; // バインド済み（または両方 null）
-	UnbindInput();
-	if (PC == nullptr) return;
-
-	UEnhancedInputComponent* EIC = Cast<UEnhancedInputComponent>(PC->InputComponent);
-	if (EIC == nullptr) return; // まだ作られていない。次の Tick で再挑戦する
-
-	if (IMC_Ability)
-	{
-		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
-		{
-			Subsystem->AddMappingContext(IMC_Ability, IMCPriority);
-		}
-	}
-	else
-	{
-		SB_LOG(LogTemp, Warning, TEXT("MagneticForceComponent: IMC_Ability が未設定です"));
-	}
-
-	if (IA_MagneticForce)
-	{
-		BindingHandles.Add(EIC->BindAction(IA_MagneticForce, ETriggerEvent::Started, this, &UMagneticForceComponent::OnMagnetStarted).GetHandle());
-		BindingHandles.Add(EIC->BindAction(IA_MagneticForce, ETriggerEvent::Completed, this, &UMagneticForceComponent::OnMagnetCompleted).GetHandle());
-	}
-	else
-	{
-		SB_LOG(LogTemp, Warning, TEXT("MagneticForceComponent: IA_MagneticForce が未設定です"));
-	}
-	BoundController = PC;
-}
-
-void UMagneticForceComponent::UnbindInput()
-{
-	if (APlayerController* PC = BoundController.Get())
-	{
-		if (UEnhancedInputComponent* EIC = Cast<UEnhancedInputComponent>(PC->InputComponent))
-		{
-			for (const uint32 Handle : BindingHandles) EIC->RemoveBindingByHandle(Handle);
-		}
-		if (IMC_Ability)
-		{
-			if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
-			{
-				Subsystem->RemoveMappingContext(IMC_Ability);
-			}
-		}
-	}
-	BindingHandles.Reset();
-	BoundController.Reset();
-	bIsActive = false;
-}
-
-bool UMagneticForceComponent::IsAbilityUsable() const
-{
-	if (bUsableWithoutPickup) return true;
-	const UBallAbilitySubsystem* Abilities = GetWorld() ? GetWorld()->GetSubsystem<UBallAbilitySubsystem>() : nullptr;
-	return Abilities && Abilities->IsAbilityUnlocked(EBallAbility::MagneticForce);
-}
-
-void UMagneticForceComponent::OnMagnetStarted()
-{
-	// まだ取得していなければ発動しない
-	bIsActive = IsAbilityUsable();
-}
-
-void UMagneticForceComponent::OnMagnetCompleted()
-{
-	bIsActive = false;
 	// 離したら全て手放す。対象はそのまま物理で転がって止まる
 	Held.Reset();
 }
@@ -166,8 +89,6 @@ UPrimitiveComponent* UMagneticForceComponent::GetBallBody() const
 void UMagneticForceComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-
-	TryBindInput();
 
 	UPrimitiveComponent* Ball = GetBallBody();
 	if (Ball == nullptr) return;
@@ -183,7 +104,7 @@ void UMagneticForceComponent::TickComponent(float DeltaTime, ELevelTick TickType
 #if WITH_EDITOR
 	if (bShowDebug && GEngine)
 	{
-		GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Cyan,
+		SB_SCREEN(FColor::Cyan,
 			FString::Printf(TEXT("MF: %s  Held: %d"), !IsAbilityUsable() ? TEXT("LOCKED") : (bIsActive ? TEXT("ON") : TEXT("OFF")), Held.Num()));
 	}
 #endif

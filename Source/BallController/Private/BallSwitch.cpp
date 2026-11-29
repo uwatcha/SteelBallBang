@@ -10,6 +10,7 @@
 #include "Engine/OverlapResult.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Engine/CollisionProfile.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -78,6 +79,43 @@ void ABallSwitch::BeginPlay()
 	}
 
 	UpdateColor();
+
+	if (Trigger == EBallSwitchTrigger::Hit)
+	{
+		PlateMesh->OnComponentHit.AddDynamic(this, &ABallSwitch::HandlePlateHit);
+	}
+}
+
+void ABallSwitch::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	// Hit のときだけ、板に当たり判定を付けて、当たったことを知らせてもらう
+	const bool bHit = (Trigger == EBallSwitchTrigger::Hit);
+	if (bHit)
+	{
+		PlateMesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+	}
+	else
+	{
+		PlateMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	PlateMesh->SetNotifyRigidBodyCollision(bHit);
+}
+
+void ABallSwitch::HandlePlateHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit)
+{
+	if (OtherComp == nullptr || !OtherComp->IsSimulatingPhysics() || OtherComp->GetMass() < MinMassKg) return;
+	if (OtherComp->GetPhysicsLinearVelocity().Size() < MinHitSpeed) return;
+	LastHitTime = GetWorld()->GetTimeSeconds();
+	SetPressed(true);
+}
+
+void ABallSwitch::SetPressed(bool bNewPressed)
+{
+	if (bNewPressed == bPressed) return;
+	bPressed = bNewPressed;
+	SB_LOG(LogTemp, Log, TEXT("%s pressed=%d (Group=%s)"), *GetName(), bPressed, *GroupName.ToString());
+	RefreshGroup();
 }
 
 void ABallSwitch::Tick(float DeltaSeconds)
@@ -91,15 +129,17 @@ void ABallSwitch::Tick(float DeltaSeconds)
 		return;
 	}
 
-	const bool bNow = CheckPressedNow();
-	if (bNow == bPressed)
+	if (Trigger == EBallSwitchTrigger::Hit)
 	{
+		// Hit の Keep は、当たってから HitKeepSeconds たったら戻る（押すのは HandlePlateHit）
+		if (Mode == EBallSwitchMode::Keep && bPressed && GetWorld()->GetTimeSeconds() - LastHitTime > HitKeepSeconds)
+		{
+			SetPressed(false);
+		}
 		return;
 	}
 
-	bPressed = bNow;
-	SB_LOG(LogTemp, Log, TEXT("%s pressed=%d (Group=%s)"), *GetName(), bPressed, *GroupName.ToString());
-	RefreshGroup();
+	SetPressed(CheckPressedNow());
 }
 
 bool ABallSwitch::CheckPressedNow() const

@@ -1,6 +1,7 @@
 // Author: Claude（ファイル全体を Claude が実装。README.md「実装者の記録」参照）
 
 #include "BallCheckpoint.h"
+#include "BallDebug.h" // [Claude] 画面のデバッグ表示を sbb.Debug で出し分ける
 
 #include "ABallGameMode.h"
 #include "Components/BoxComponent.h"
@@ -44,7 +45,7 @@ void ABallCheckpoint::Tick(float DeltaSeconds)
 		GameMode->SetCurrentCheckpoint(this);
 		if (bShowMessage && GEngine)
 		{
-			GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::Green,
+			SB_SCREEN_MSG(2.f, FColor::Green,
 				FString::Printf(TEXT("Checkpoint: %s"), *PlayerStartTag.ToString()));
 		}
 	}

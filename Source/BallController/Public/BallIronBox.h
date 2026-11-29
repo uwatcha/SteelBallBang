@@ -28,12 +28,27 @@ public:
 	// 固定中か（まだ一度も MF にかけられていない）
 	bool IsLockedByMagnet() const { return bLocked; }
 
+	// 最初に置いた場所・向きに戻し、止める（穴に落ちたときなど）
+	UFUNCTION(BlueprintCallable, Category="IronBox")
+	void ResetToStart();
+
+	// World Settings の Kill Z より下に落ちたとき。標準では消えるので、消さずに最初の場所に戻す
+	virtual void FellOutOfWorld(const UDamageType& DmgType) override;
+
 protected:
 	virtual void BeginPlay() override;
 
 	// オン: 一度 MF にかけられるまで、物理で動かない（鉄球で押しても動かない、ただの壁として当たる）
 	UPROPERTY(EditAnywhere, Category="IronBox")
 	bool bLockUntilMagnet = true;
+
+	// オン: どの部屋の生存範囲にも入っていない（床の穴に落ちたなど）とき、最初に置いた場所に戻す。詰まないようにするため
+	UPROPERTY(EditAnywhere, Category="IronBox")
+	bool bResetWhenOutOfRooms = true;
+
+	// 部屋の外に出たかを調べる間隔 (秒)
+	UPROPERTY(EditAnywhere, Category="IronBox", meta=(ClampMin="0.05", EditCondition="bResetWhenOutOfRooms", Units="s"))
+	float OutOfRoomsCheckInterval = 0.5f;
 
 	// 箱の大きさ (cm)。アクターの位置 = 箱の中心。アクターのスケールは使わず、ここで大きさを決める
 	UPROPERTY(EditAnywhere, Category="IronBox", meta=(ClampMin="1.0"))
@@ -63,6 +78,14 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> MeshMaterial;
 
 	bool bLocked = false;
+
+	// ゲーム開始時の場所と向き（ResetToStart で戻す先）
+	FTransform StartTransform;
+
+	FTimerHandle OutOfRoomsTimer;
+
+	// 部屋の外に出ていたら ResetToStart する
+	void CheckOutOfRooms();
 
 	// 前回付けたタグ (MagneticTag を書き換えたときに外すため)
 	UPROPERTY()

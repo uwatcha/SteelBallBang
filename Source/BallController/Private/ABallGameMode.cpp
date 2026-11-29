@@ -1,5 +1,6 @@
 // Author: User + Claude（User 主体。一部 Claude が実装。README.md「実装者の記録」参照）
 #include "ABallGameMode.h"
+#include "BallDebug.h" // [Claude] 画面のデバッグ表示を sbb.Debug で出し分ける
 
 #include "SteelBallPawn.h"
 #include "Kismet/GameplayStatics.h"
@@ -17,9 +18,9 @@ ABallGameMode::ABallGameMode()
 	PrimaryActorTick.bCanEverTick = true; // [Claude] 鉄球の生存範囲を調べる
 }
 
-bool ABallGameMode::RespawnPlayer(AController* AController)
+bool ABallGameMode::RespawnPlayer(AController* Controller)
 {
-	if (AController == nullptr)
+	if (Controller == nullptr)
 	{
 		SB_LOG(LogTemp, Error, TEXT("RespawnPlayer: Controllerがnullです。"));
 		return false;
@@ -27,7 +28,7 @@ bool ABallGameMode::RespawnPlayer(AController* AController)
 	
 	// [Claude] 古い鉄球（生きていても、死んで落ちている途中でも）を消してから復活させる。
 	// Die() は鉄球を消さなくなったので、ここで消す
-	if (APawn* OldPawn = AController->GetPawn())
+	if (APawn* OldPawn = Controller->GetPawn())
 	{
 		OldPawn->Destroy();
 	}
@@ -36,22 +37,24 @@ bool ABallGameMode::RespawnPlayer(AController* AController)
 	// [Claude] 今のチェックポイントがあればそこで、なければ最初の PlayerStart で復活させる
 	if (APlayerStart* Checkpoint = CurrentCheckpoint.Get())
 	{
-		this->RestartPlayerAtPlayerStart(AController, Checkpoint);
+		this->RestartPlayerAtPlayerStart(Controller, Checkpoint);
 	}
 	else
 	{
-		this->RestartPlayer(AController);
+		this->RestartPlayer(Controller);
 	}
 	// [Claude] 出す場所が物に埋まっていると、鉄球（Pawn）は出せずに消される（Pawn の標準の Spawn Collision Handling）
-	if (AController->GetPawn() == nullptr)
+	if (Controller->GetPawn() == nullptr)
 	{
 		const APlayerStart* Spot = CurrentCheckpoint.Get();
 		const FString Name = Spot ? Spot->PlayerStartTag.ToString() : TEXT("(最初の PlayerStart)");
 		SB_LOG(LogTemp, Error, TEXT("RespawnPlayer: %s の位置が物に埋まっていて、鉄球を出せませんでした"), *Name);
-		if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 10.f, FColor::Red,
+		SB_SCREEN_MSG(10.f, FColor::Red,
 			FString::Printf(TEXT("Respawn failed: Checkpoint %s is inside something. Move it (Checkpoint Position)."), *Name));
 		return false;
 	}
+	// [Claude] 復活したことを、元に戻したいギミックに知らせる
+	OnPlayerRespawned.Broadcast(Controller);
 	return true;
 }
 
@@ -62,6 +65,7 @@ void ABallGameMode::SetCurrentCheckpoint(APlayerStart* Checkpoint) { CurrentChec
 void ABallGameMode::RequestRespawn(AController* Controller, float Delay)
 {
 	if (Controller == nullptr) return;
+	OnPawnDied.Broadcast(Controller);
 	TWeakObjectPtr<AController> WeakController = Controller;
 	GetWorldTimerManager().SetTimer(RespawnTimer, FTimerDelegate::CreateWeakLambda(this, [this, WeakController]()
 	{
@@ -82,11 +86,11 @@ bool ABallGameMode::WarpToRoom(AController* Controller, FName RoomTag)
 		{
 			CurrentCheckpoint = *It;
 			GetWorldTimerManager().ClearTimer(RespawnTimer);
-			if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::Green, FString::Printf(TEXT("Warp: %s"), *RoomTag.ToString()));
+			SB_SCREEN_MSG(2.f, FColor::Green, FString::Printf(TEXT("Warp: %s"), *RoomTag.ToString()));
 			return RespawnPlayer(Controller);
 		}
 	}
-	if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor::Red, FString::Printf(TEXT("Warp: Player Start Tag が %s の PlayerStart がありません"), *RoomTag.ToString()));
+	SB_SCREEN_MSG(3.f, FColor::Red, FString::Printf(TEXT("Warp: Player Start Tag が %s の PlayerStart がありません"), *RoomTag.ToString()));
 	return false;
 }
 
@@ -131,10 +135,20 @@ void ABallGameMode::CheckBallOutOfBounds()
 	}
 
 	// 生存範囲: どの部屋の生存範囲にもいなければ死ぬ（今のチェックポイントで復活）
+	if (!IsInsideAnySafeZone(Location))
+	{
+		Ball->FellOutOfWorld(*GetDefault<UDamageType>());
+	}
+}
+
+bool ABallGameMode::IsInsideAnySafeZone(const FVector& WorldLocation) const
+{
+	bool bHasRoom = false;
 	for (TActorIterator<ABallRoom> It(GetWorld()); It; ++It)
 	{
-		if (It->IsInsideSafeZone(Location)) return;
+		bHasRoom = true;
+		if (It->IsInsideSafeZone(WorldLocation)) return true;
 	}
-	Ball->FellOutOfWorld(*GetDefault<UDamageType>());
+	return !bHasRoom;
 }
 // [Claude] ここまで

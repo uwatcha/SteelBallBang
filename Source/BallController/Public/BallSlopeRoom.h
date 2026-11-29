@@ -71,8 +71,8 @@ protected:
 	virtual FVector GetCenterOffset() const override;
 
 private:
-	// 鉄球が坂の上にいれば、坂に沿った速さを調整する
-	void ControlBallOnSlope(UPrimitiveComponent* Ball) const;
+	// 鉄球が坂の上にいれば、坂に沿った速さの決まりを鉄球に伝える（速さの計算は ASteelBallPawn::ApplySlopeSpeedLimit が行う）
+	void ControlBallOnSlope(class ASteelBallPawn* Ball) const;
 
 	// 高さ / 水平の長さ（上りは +、下りは -）
 	float GetSlopeTan() const;

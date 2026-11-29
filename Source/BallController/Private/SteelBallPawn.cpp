@@ -2,6 +2,7 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "SteelBallPawn.h"
+#include "BallDebug.h" // [Claude] 画面のデバッグ表示を sbb.Debug で出し分ける
 
 #include "CursorController.h"
 #include "MyPrimaryDataAsset.h"
@@ -13,6 +14,8 @@
 #include "Engine/LocalPlayer.h"
 #include "BallLog.h"
 #include "ABallGameMode.h" // [Claude] FellOutOfWorld
+#include "BallAbilityComponent.h" // [Claude] SetupPlayerInputComponent
+#include "EnhancedInputComponent.h" // [Claude] SetupPlayerInputComponent
 
 /* StudyMemo ===============
 キー入力
@@ -57,6 +60,65 @@ void ASteelBallPawn::OnConstruction(const FTransform& Transform)
 	Super::OnConstruction(Transform);
 	ApplyTuningData();
 }
+
+// [Claude] ここから ApplySlopeSpeedLimit() まで Claude が実装（2026-11-29）
+void ASteelBallPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+{
+	Super::SetupPlayerInputComponent(PlayerInputComponent);
+	// 鉄球が操作されるたび（リスポーンのたび）に呼ばれる。InputComponent は鉄球と一緒に消えるので、解除は要らない
+	UEnhancedInputComponent* EIC = Cast<UEnhancedInputComponent>(PlayerInputComponent);
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	TArray<UBallAbilityComponent*> Abilities;
+	GetComponents(Abilities);
+	for (UBallAbilityComponent* Ability : Abilities)
+	{
+		Ability->BindAbilityInput(EIC, PC);
+	}
+}
+
+void ASteelBallPawn::SetSpeedCapMultiplier(FName Source, float Multiplier)
+{
+	SpeedCapMultipliers.Add(Source, FMath::Max(0.f, Multiplier));
+}
+
+void ASteelBallPawn::ClearSpeedCapMultiplier(FName Source)
+{
+	SpeedCapMultipliers.Remove(Source);
+}
+
+float ASteelBallPawn::GetSpeedCapMultiplier() const
+{
+	float Result = 1.f;
+	for (const TPair<FName, float>& Pair : SpeedCapMultipliers)
+	{
+		Result *= Pair.Value;
+	}
+	return Result;
+}
+
+void ASteelBallPawn::ApplySlopeSpeedLimit(const FVector& DownhillDir, bool bLimit, float MaxDownhillSpeed, bool bNoReverse)
+{
+	if (SphereMesh == nullptr || !SphereMesh->IsSimulatingPhysics()) return;
+	FVector Velocity = SphereMesh->GetPhysicsLinearVelocity();
+	const float Along = FVector::DotProduct(Velocity, DownhillDir);
+	float NewAlong = Along;
+	if (bNoReverse)
+	{
+		// 登る向きの速さは消す
+		NewAlong = FMath::Max(NewAlong, 0.f);
+	}
+	if (bLimit)
+	{
+		NewAlong = FMath::Min(NewAlong, MaxDownhillSpeed * GetSpeedCapMultiplier());
+	}
+	if (!FMath::IsNearlyEqual(NewAlong, Along))
+	{
+		// 坂に沿った成分だけを置き換える（横方向の速さはそのまま）
+		Velocity += DownhillDir * (NewAlong - Along);
+		SphereMesh->SetPhysicsLinearVelocity(Velocity);
+	}
+}
+// [Claude] ここまで
 
 void ASteelBallPawn::ApplyTuningData()
 {
@@ -125,7 +187,7 @@ void ASteelBallPawn::ApplySphereMeshMass() const
 		return;
 	}
 	SphereMesh->SetMassOverrideInKg(NAME_None, Mass, true);
-	GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Blue, "Mass: "+FString::FromInt(SphereMesh->GetMass())+"kg");
+	SB_SCREEN(FColor::Blue, "Mass: "+FString::FromInt(SphereMesh->GetMass())+"kg");
 }
 
 void ASteelBallPawn::Tick(float DeltaTime)
@@ -145,15 +207,15 @@ void ASteelBallPawn::Tick(float DeltaTime)
 		SB_LOG(LogTemp, Error, TEXT("SphereMeshを取得できていません。"));
 		return;
 	}
-	GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Blue, FString::Printf(TEXT("Speed: %f"), GetSphereMeshSpeed()));
+	SB_SCREEN(FColor::Blue, FString::Printf(TEXT("Speed: %f"), GetSphereMeshSpeed()));
 	// [Claude] 速度のベクトルと大きさ (cm/s)
 	const FVector Velocity = SphereMesh->GetPhysicsLinearVelocity();
-	GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Yellow, FString::Printf(TEXT("Velocity: %s  Size: %.1f"),
+	SB_SCREEN(FColor::Yellow, FString::Printf(TEXT("Velocity: %s  Size: %.1f"),
 		*Velocity.ToCompactString(), Velocity.Size()));
-	GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Blue, FString::Printf(TEXT("MaxSpeed: %f (Current %f)"), MaxSpeed, GetCurrentMaxSpeed())); // [Claude] Current を追加
-	GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Blue, FString::Printf(TEXT("AngularDamping: %f"), AngularDamping));
-	GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Blue, FString::Printf(TEXT("IsForceEnable: %s"), bIsForceEnabled ? TEXT("True") : TEXT("False")));
-	// GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Blue, FString::Printf(TEXT("AngularDamping: %f"), AngularDamping));
+	SB_SCREEN(FColor::Blue, FString::Printf(TEXT("MaxSpeed: %f (Current %f)"), MaxSpeed, GetCurrentMaxSpeed())); // [Claude] Current を追加
+	SB_SCREEN(FColor::Blue, FString::Printf(TEXT("AngularDamping: %f"), AngularDamping));
+	SB_SCREEN(FColor::Blue, FString::Printf(TEXT("IsForceEnable: %s"), bIsForceEnabled ? TEXT("True") : TEXT("False")));
+	// SB_SCREEN(FColor::Blue, FString::Printf(TEXT("AngularDamping: %f"), AngularDamping));
 #endif
 }
 
@@ -169,7 +231,7 @@ void ASteelBallPawn::Move(const FVector2D& InputVector) const
 	// コントローラーの取得に失敗した時の処理
 	if (Controller == nullptr)
 	{
-		GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Red, TEXT("Controllerが無効です。"));
+		SB_SCREEN(FColor::Red, TEXT("Controllerが無効です。"));
 		return;
 	}
 	
@@ -200,7 +262,7 @@ void ASteelBallPawn::Move(const FVector2D& InputVector) const
 	FVector ForceVector;
 	// [Claude] 空中 (IsGrounded() が false) の時は Force を渡さない
 	const bool bIsGrounded = IsGrounded();
-	GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Blue, FString::Printf(TEXT("IsGrounded: %s"), bIsGrounded ? TEXT("True") : TEXT("False")));
+	SB_SCREEN(FColor::Blue, FString::Printf(TEXT("IsGrounded: %s"), bIsGrounded ? TEXT("True") : TEXT("False")));
 	if (bIsForceEnabled && bIsGrounded)
 	{
 		// ワールドでは前方がX、右方向がYなので、入力ベクトルを調整してからForceを加えるVectorを作成する
@@ -217,10 +279,10 @@ void ASteelBallPawn::Move(const FVector2D& InputVector) const
 	
 	SphereMesh->AddForce(ForceVector * ForceVectorScale, NAME_None, UseAcceleration);
 	
-	GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Blue, "ForceVector: "+ForceVector.ToString());
+	SB_SCREEN(FColor::Blue, "ForceVector: "+ForceVector.ToString());
 	// [Claude] 実際に AddForce に渡した値 (ForceVector × ForceVectorScale) のベクトルと大きさ
 	const FVector AppliedForce = ForceVector * ForceVectorScale;
-	GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Yellow, FString::Printf(TEXT("Force: %s  Size: %.1f%s"),
+	SB_SCREEN(FColor::Yellow, FString::Printf(TEXT("Force: %s  Size: %.1f%s"),
 		*AppliedForce.ToCompactString(), AppliedForce.Size(), UseAcceleration ? TEXT(" (Accel)") : TEXT("")));
 }
 
@@ -252,7 +314,7 @@ void ASteelBallPawn::ApplyGravity() const
 	}
 	// 加速度として加えるので、重さに関係なく GravityZ で落ちる (普通の重力と同じ)
 	SphereMesh->AddForce(FVector(0.f, 0.f, GravityZ), NAME_None, /*bAccelChange=*/true);
-	GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Blue, FString::Printf(TEXT("GravityZ: %f"), GravityZ));
+	SB_SCREEN(FColor::Blue, FString::Printf(TEXT("GravityZ: %f"), GravityZ));
 }
 
 void ASteelBallPawn::Die()
@@ -261,7 +323,7 @@ void ASteelBallPawn::Die()
 	if (bIsDead) return;
 	bIsDead = true;
 	// 呼ばれたことを画面に3秒だけ表示する
-	if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor::Red, TEXT("Die"));
+	SB_SCREEN_MSG(3.f, FColor::Red, TEXT("Die"));
 	SB_LOG(LogTemp, Display, TEXT("DIE!!"));
 	
 	// カメラを SpringArm から外して、今の位置と向きのまま空中に残す。
@@ -339,8 +401,8 @@ FVector2D ASteelBallPawn::RemoveAccelerationAtMaxSpeed(FVector2D InputVector) co
 		ResultVector = InputVector;
 		CutState = TEXT("CutState: disable");
 	}
-	GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Blue, CutState);
-	GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Blue, FString::Printf(TEXT("AccelerationRemovedVector: %s"), *ResultVector.ToString()));
+	SB_SCREEN(FColor::Blue, CutState);
+	SB_SCREEN(FColor::Blue, FString::Printf(TEXT("AccelerationRemovedVector: %s"), *ResultVector.ToString()));
 	return ResultVector;
 }
 

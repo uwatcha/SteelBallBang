@@ -8,6 +8,8 @@
 class APlayerStart;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnPawnDied, AController*);
+// [Claude] 鉄球が復活した（チェックポイントで出し直した）ときの通知。死んだら元に戻したいギミックが受け取る
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnPlayerRespawned, AController*);
 
 UCLASS()
 class BALLCONTROLLER_API ABallGameMode : public AGameModeBase
@@ -19,8 +21,11 @@ class BALLCONTROLLER_API ABallGameMode : public AGameModeBase
 
 		// [Claude] 毎フレーム、鉄球がどの BallRoom の生存範囲にもいなければ死なせ、果てのない落下死の判定より下なら最初の部屋で復活させる
 		virtual void Tick(float DeltaSeconds) override;
-		bool RespawnPlayer(AController*);
+		bool RespawnPlayer(AController* Controller);
+		// [Claude] 鉄球が死んだとき（RequestRespawn の時点）に通知する
 		FOnPawnDied OnPawnDied;
+		// [Claude] 鉄球が復活したときに通知する（崩れる床などを元に戻すときに使う）
+		FOnPlayerRespawned OnPlayerRespawned;
 
 		// [Claude] ここから
 		// Delay 秒たったら RespawnPlayer する。鉄球が落ちて死んだときに呼ぶ（秒数は鉄球の DataAsset の RespawnDelay）
@@ -32,6 +37,10 @@ class BALLCONTROLLER_API ABallGameMode : public AGameModeBase
 		// 今のチェックポイント。リスポーンするときの場所。nullptr なら最初の PlayerStart
 		APlayerStart* GetCurrentCheckpoint() const;
 		void SetCurrentCheckpoint(APlayerStart* Checkpoint);
+
+		// WorldLocation が、どれかの BallRoom の生存範囲の中にあるか（鉄球のほか、鉄箱が穴に落ちたかの判定にも使う）。
+		// BallRoom が1つもないレベルでは常に true
+		bool IsInsideAnySafeZone(const FVector& WorldLocation) const;
 		// [Claude] ここまで
 
 protected:
@@ -40,8 +49,6 @@ protected:
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
 
 private: 
-	APlayerController* PlayerController;
-
 	// [Claude] 今のチェックポイント（BallCheckpoint が鉄球が入ったときに設定する）
 	TWeakObjectPtr<APlayerStart> CurrentCheckpoint;
 

@@ -19,6 +19,14 @@ enum class EBallSwitchMode : uint8
 	Keep UMETA(DisplayName="Keep（押している間だけON）"),
 };
 
+// 何で押されるか
+UENUM(BlueprintType)
+enum class EBallSwitchTrigger : uint8
+{
+	Press UMETA(DisplayName="Press（上に乗ると押される）"),
+	Hit   UMETA(DisplayName="Hit（物が当たると押される。壁のスイッチ用）"),
+};
+
 class ABallSwitch;
 
 // スイッチの効果（扉を開けるかどうか）が切り替わったときの通知。
@@ -35,6 +43,7 @@ public:
 	ABallSwitch();
 
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void OnConstruction(const FTransform& Transform) override;
 
 	// 効果が出ているか（単体なら押されているか、グループなら全員が押されているか）
 	UFUNCTION(BlueprintPure, Category="Switch")
@@ -59,6 +68,19 @@ protected:
 	// Once: 一度押せば ON のまま / Keep: 押している間だけ ON
 	UPROPERTY(EditAnywhere, Category="Switch")
 	EBallSwitchMode Mode = EBallSwitchMode::Once;
+
+	// Press: 箱（PressArea）の中に物理の物が入ると押される / Hit: 板（PlateMesh）に物理の物が当たると押される。
+	// Hit のときは板に当たり判定が付く。壁に付けるときはアクターを回して、板を壁の面に合わせる
+	UPROPERTY(EditAnywhere, Category="Switch")
+	EBallSwitchTrigger Trigger = EBallSwitchTrigger::Press;
+
+	// Hit のとき、この速さ (cm/s) 以上で当たったときだけ押される。0 ならそっと触れても押される
+	UPROPERTY(EditAnywhere, Category="Switch", meta=(ClampMin="0.0", Units="cm/s", EditCondition="Trigger == EBallSwitchTrigger::Hit"))
+	float MinHitSpeed = 0.f;
+
+	// Hit で Keep のとき、当たってから押されたままにしておく秒数
+	UPROPERTY(EditAnywhere, Category="Switch", meta=(ClampMin="0.0", Units="s", EditCondition="Trigger == EBallSwitchTrigger::Hit && Mode == EBallSwitchMode::Keep"))
+	float HitKeepSeconds = 1.f;
 
 	// 同じ名前を入れたスイッチ同士が1つのグループになり、全部押されると効果が出る。
 	// None（空）なら単体のスイッチ。
@@ -97,6 +119,16 @@ protected:
 private:
 	// 箱の中に、押せる物理アクターがいるか調べる
 	bool CheckPressedNow() const;
+
+	// Hit のとき、板に物が当たった
+	UFUNCTION()
+	void HandlePlateHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit);
+
+	// 押されたかどうかを変えて、グループに知らせる
+	void SetPressed(bool bNewPressed);
+
+	// Hit で最後に押された時刻
+	float LastHitTime = -1000.f;
 
 	// 自分の押下状態が変わったとき、グループ全員の状態を計算し直す
 	void RefreshGroup();

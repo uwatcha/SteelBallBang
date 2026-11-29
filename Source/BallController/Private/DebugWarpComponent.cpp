@@ -1,6 +1,7 @@
 // Author: Claude（ファイル全体を Claude が実装。README.md「実装者の記録」参照）
 
 #include "DebugWarpComponent.h"
+#include "BallDebug.h" // [Claude] 画面のデバッグ表示を sbb.Debug で出し分ける
 
 #include "ABallGameMode.h"
 #include "BallAbilitySubsystem.h"
@@ -106,6 +107,6 @@ void UDebugWarpComponent::UnlockAllAbilities()
 	if (UBallAbilitySubsystem* Abilities = GetWorld()->GetSubsystem<UBallAbilitySubsystem>())
 	{
 		Abilities->UnlockAllAbilities();
-		if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::Yellow, TEXT("All abilities unlocked"));
+		SB_SCREEN_MSG(2.f, FColor::Yellow, TEXT("All abilities unlocked"));
 	}
 }

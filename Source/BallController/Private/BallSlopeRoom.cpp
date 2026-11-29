@@ -8,6 +8,7 @@
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "ProceduralMeshComponent.h"
+#include "SteelBallPawn.h"
 
 ABallSlopeRoom::ABallSlopeRoom()
 {
@@ -196,16 +197,14 @@ void ABallSlopeRoom::Tick(float DeltaSeconds)
 	{
 		return;
 	}
-	// プレイヤーの鉄球（Pawn のルートの、物理で動いているコンポーネント）
-	const APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
-	UPrimitiveComponent* Ball = Pawn ? Cast<UPrimitiveComponent>(Pawn->GetRootComponent()) : nullptr;
-	if (Ball && Ball->IsSimulatingPhysics())
+	// プレイヤーの鉄球
+	if (ASteelBallPawn* Ball = Cast<ASteelBallPawn>(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
 		ControlBallOnSlope(Ball);
 	}
 }
 
-void ABallSlopeRoom::ControlBallOnSlope(UPrimitiveComponent* Ball) const
+void ABallSlopeRoom::ControlBallOnSlope(ASteelBallPawn* Ball) const
 {
 	const float Tan = GetSlopeTan();
 	if (FMath::IsNearlyZero(Tan))
@@ -215,7 +214,7 @@ void ABallSlopeRoom::ControlBallOnSlope(UPrimitiveComponent* Ball) const
 
 	// 鉄球の位置を、部屋の中心を原点にした座標にする
 	const FTransform RoomTM = GetActorTransform();
-	const FVector Local = RoomTM.InverseTransformPositionNoScale(Ball->GetComponentLocation()) - GetCenterOffset();
+	const FVector Local = RoomTM.InverseTransformPositionNoScale(Ball->GetActorLocation()) - GetCenterOffset();
 
 	// 坂の範囲（始点〜終点、幅の中、床から壁の高さまで）にいる時だけ。穴に落ちて床より下に行ったら対象外
 	const float HalfX = RoomSize.X * 0.5f;
@@ -234,22 +233,6 @@ void ABallSlopeRoom::ControlBallOnSlope(UPrimitiveComponent* Ball) const
 	}
 	Downhill = RoomTM.TransformVectorNoScale(Downhill);
 
-	FVector Velocity = Ball->GetPhysicsLinearVelocity();
-	const float Along = FVector::DotProduct(Velocity, Downhill);
-	float NewAlong = Along;
-	if (bNoReverse)
-	{
-		// 登る向きの速さは消す
-		NewAlong = FMath::Max(NewAlong, 0.f);
-	}
-	if (bLimitDownhillSpeed)
-	{
-		NewAlong = FMath::Min(NewAlong, MaxDownhillSpeed);
-	}
-	if (!FMath::IsNearlyEqual(NewAlong, Along))
-	{
-		// 坂に沿った成分だけを置き換える（横方向の速さはそのまま）
-		Velocity += Downhill * (NewAlong - Along);
-		Ball->SetPhysicsLinearVelocity(Velocity);
-	}
+	// 速さの計算は鉄球に任せる（能力の倍率などを鉄球が一か所で掛ける）
+	Ball->ApplySlopeSpeedLimit(Downhill, bLimitDownhillSpeed, MaxDownhillSpeed, bNoReverse);
 }

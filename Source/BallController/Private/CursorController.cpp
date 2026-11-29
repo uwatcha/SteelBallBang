@@ -1,6 +1,7 @@
 // Author: User + Claude（User 主体。一部 Claude が実装。README.md「実装者の記録」参照）
 
 #include "CursorController.h"
+#include "BallDebug.h" // [Claude] 画面のデバッグ表示を sbb.Debug で出し分ける
 
 #include "ABallGameMode.h"
 #include "EnhancedInputSubsystems.h"
@@ -29,7 +30,10 @@ void ACursorController::BeginPlay()
 	// IMCをPlayerControllerに登録する処理
 	if (UEnhancedInputLocalPlayerSubsystem* LocalPlayer = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(this->GetLocalPlayer()))
 	{
+#if !UE_BUILD_SHIPPING
+		// [Claude] デバッグ用のキー（即死・リスポーン・ワープ・能力の全取得・ズーム）は、提出用の Shipping ビルドでは登録しない
 		LocalPlayer->AddMappingContext(IMC_Debug, 0);
+#endif
 	} 
 	else
 	{
@@ -182,7 +186,7 @@ void ACursorController::Tick(float DeltaTime)
 	
 	// 毎フレーム、GetCursorVectorでカーソルの座標を取得し、CursorVectorに入れる
 	UpdateCursorVector();
-	GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Blue, "CursorVector: "+CursorVector.ToString());
+	SB_SCREEN(FColor::Blue, "CursorVector: "+CursorVector.ToString());
 	
 	// SteelBallを動かす
 	if (SteelBall == nullptr)
@@ -225,8 +229,8 @@ void ACursorController::UpdateCursorVector()
 	}
 	
 	// IsCursorInCircle, IsCursorInPointの表示
-	GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Blue, FString::Printf(TEXT("IsCursorInCircle: %d"), ReticleWidgetPtr->IsCursorInCircle()));
-	GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Blue, FString::Printf(TEXT("IsCursorInPoint: %d"), ReticleWidgetPtr->IsCursorInPoint()));
+	SB_SCREEN(FColor::Blue, FString::Printf(TEXT("IsCursorInCircle: %d"), ReticleWidgetPtr->IsCursorInCircle()));
+	SB_SCREEN(FColor::Blue, FString::Printf(TEXT("IsCursorInPoint: %d"), ReticleWidgetPtr->IsCursorInPoint()));
 	
 	// カーソルがサークル外にある時、ForceのベクトルのスカラーをMaxに補正する
 	const TCHAR* ClampState = nullptr;
@@ -242,7 +246,7 @@ void ACursorController::UpdateCursorVector()
 		ResultVector = ScaleByForceCurve(relativeVector, SpeedRate);
 		ClampState = TEXT("disable");
 	}
-	GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Blue, FString::Printf(TEXT("ClampScalarToMax: %s"), ClampState));
+	SB_SCREEN(FColor::Blue, FString::Printf(TEXT("ClampScalarToMax: %s"), ClampState));
 	// ======                                             ======
 	
 	// CursorVectorを更新する。カーソルがスクリーン外にあれば、ベクトルは(0, 0)。
@@ -263,19 +267,19 @@ FVector2D ACursorController::ScaleByForceCurve(FVector2D Vector, float& OutSpeed
 	// 外周円が見つからない時や、カーブが空の時は、今までどおりのベクトルを返す (理由を画面に出す)
 	if (TuningData == nullptr)
 	{
-		GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Red, TEXT("ForceCurve未使用: BP_CursorController の TuningData が未設定"));
+		SB_SCREEN(FColor::Red, TEXT("ForceCurve未使用: BP_CursorController の TuningData が未設定"));
 		return Vector;
 	}
 	const FRichCurve* Curve = TuningData->ForceCurve.GetRichCurveConst();
 	if (Curve == nullptr || Curve->GetNumKeys() == 0)
 	{
-		GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Red, TEXT("ForceCurve未使用: DataAsset の Force Curve にキーがない"));
+		SB_SCREEN(FColor::Red, TEXT("ForceCurve未使用: DataAsset の Force Curve にキーがない"));
 		return Vector;
 	}
 	const float Ratio = GetCursorDistanceRatio();
 	if (Ratio < 0.f)
 	{
-		GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Red, FString::Printf(TEXT("ForceCurve未使用: WBP_Reticle に「%s」という名前のウィジェットがない、または大きさが0"), *ReticleCircleWidgetName.ToString()));
+		SB_SCREEN(FColor::Red, FString::Printf(TEXT("ForceCurve未使用: WBP_Reticle に「%s」という名前のウィジェットがない、または大きさが0"), *ReticleCircleWidgetName.ToString()));
 		return Vector;
 	}
 	
@@ -291,9 +295,9 @@ FVector2D ACursorController::ScaleByForceCurve(FVector2D Vector, float& OutSpeed
 	}
 	else
 	{
-		GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Red, TEXT("SpeedCurve未使用: DataAsset の Speed Curve にキーがない"));
+		SB_SCREEN(FColor::Red, TEXT("SpeedCurve未使用: DataAsset の Speed Curve にキーがない"));
 	}
-	GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Blue, FString::Printf(TEXT("CursorDistanceRatio: %.2f, ForceRate: %.2f, SpeedRate: %.2f"), Ratio, Rate, OutSpeedRate));
+	SB_SCREEN(FColor::Blue, FString::Printf(TEXT("CursorDistanceRatio: %.2f, ForceRate: %.2f, SpeedRate: %.2f"), Ratio, Rate, OutSpeedRate));
 	
 	// 向きはカーソルの方向のまま、長さを MaxForce * 倍率 にする
 	return Vector.GetSafeNormal() * MaxForce * Rate;
@@ -320,7 +324,7 @@ float ACursorController::GetCursorDistanceRatio() const
 void ACursorController::OnDebugRespawn()
 {
 	// 呼ばれたことを画面に3秒だけ表示する
-	if (GEngine) GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor::Green, TEXT("IA_DebugRespawn: OnDebugRespawn"));
+	SB_SCREEN_MSG(3.f, FColor::Green, TEXT("IA_DebugRespawn: OnDebugRespawn"));
 	ABallGameMode* BallGameMode = GetWorld()->GetAuthGameMode<ABallGameMode>();
 	if (BallGameMode == nullptr)
 	{

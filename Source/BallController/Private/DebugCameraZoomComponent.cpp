@@ -1,6 +1,7 @@
 // Author: Claude（ファイル全体を Claude が実装。README.md「実装者の記録」参照）
 
 #include "DebugCameraZoomComponent.h"
+#include "BallDebug.h" // [Claude] 画面のデバッグ表示を sbb.Debug で出し分ける
 
 #include "EnhancedInputComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -136,7 +137,7 @@ void UDebugCameraZoomComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 
 	if (bShowArmLength && GEngine)
 	{
-		GEngine->AddOnScreenDebugMessage(__LINE__, 0.f, FColor::Cyan,
+		SB_SCREEN(FColor::Cyan,
 			FString::Printf(TEXT("DebugZoom ArmLength: %.0f (Default %.0f)"), Arm->TargetArmLength, DefaultArmLength));
 	}
 }

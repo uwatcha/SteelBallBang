@@ -3,6 +3,10 @@
 
 #include "BallIronBox.h"
 
+#include "ABallGameMode.h"
+#include "BallLog.h"
+#include "TimerManager.h"
+
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
@@ -72,6 +76,38 @@ void ABallIronBox::BeginPlay()
 		Mesh->SetSimulatePhysics(false);
 		bLocked = true;
 	}
+
+	StartTransform = GetActorTransform();
+	if (bResetWhenOutOfRooms)
+	{
+		GetWorldTimerManager().SetTimer(OutOfRoomsTimer, this, &ABallIronBox::CheckOutOfRooms, OutOfRoomsCheckInterval, true);
+	}
+}
+
+void ABallIronBox::CheckOutOfRooms()
+{
+	const ABallGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<ABallGameMode>() : nullptr;
+	if (GameMode && !GameMode->IsInsideAnySafeZone(GetActorLocation()))
+	{
+		ResetToStart();
+	}
+}
+
+void ABallIronBox::FellOutOfWorld(const UDamageType& DmgType)
+{
+	ResetToStart();
+}
+
+void ABallIronBox::ResetToStart()
+{
+	SB_LOG(LogTemp, Display, TEXT("%s: 部屋の外に出たので、最初の場所に戻します"), *GetName());
+	// 物理の速さも消してから瞬間移動する（落ちる勢いのまま出てこないように）
+	if (Mesh->IsSimulatingPhysics())
+	{
+		Mesh->SetPhysicsLinearVelocity(FVector::ZeroVector);
+		Mesh->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+	}
+	SetActorTransform(StartTransform, false, nullptr, ETeleportType::ResetPhysics);
 }
 
 void ABallIronBox::UnlockByMagnet()
