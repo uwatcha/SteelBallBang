@@ -88,7 +88,7 @@ protected:
 
 	// ===== 見た目だけ（崩れの速さには関係しない） =====
 
-	// 揺れの大きさ (cm)。下に沈む向きだけに揺れる（上の鉄球を弾かないため）
+	// 揺れの大きさ (cm)。揺れるのは見た目だけで、当たり判定は動かない（揺れで鉄球を弾かないため）
 	UPROPERTY(EditAnywhere, Category="Room|Collapse", meta=(ClampMin="0.0"))
 	float ShakeAmount = 4.f;
 
@@ -110,11 +110,11 @@ protected:
 
 	// ===== コンポーネント =====
 
-	// 立っているタイル（当たり判定あり）
+	// 当たり判定のタイル。揺れの間も動かさない。ゲーム中は見えない（見た目は FallingTiles が受け持つ）
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> Tiles;
 
-	// 落ちているタイル（見た目だけ。当たり判定なし）
+	// 見た目のタイル（当たり判定なし）。ゲーム中だけ、タイルと同じ番号で1つずつ置き、揺れ・落下を表示する
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> FallingTiles;
 
@@ -124,8 +124,7 @@ private:
 	struct FTileRuntime
 	{
 		ETileState State = ETileState::Standing;
-		float Timer = 0.f;       // 揺れ始めてから / 落ち始めてからの秒数
-		int32 FallingIndex = -1; // FallingTiles のインスタンス番号
+		float Timer = 0.f; // 揺れ始めてから / 落ち始めてからの秒数
 	};
 
 	// タイルの中心（ローカル座標、床の上面の高さ）、大きさ（部屋の端の半端なマスは小さい）、崩れ始める辺からの距離
@@ -145,6 +144,10 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UDynamicMeshComponent>> CutTileMeshes;
 
+	// くり抜いたタイルの見た目（当たり判定なし。ゲーム中だけ作る）。CutTileMeshes と同じ番号
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UDynamicMeshComponent>> CutTileVisuals;
+
 	// タイルの番号 → CutTileMeshes の番号（穴にかかっていないタイルは INDEX_NONE）
 	TArray<int32> TileCutIndex;
 
@@ -155,6 +158,7 @@ private:
 	void BuildTiles();
 	void DestroyCutTileMeshes();
 	UDynamicMeshComponent* GetCutTileMesh(int32 Index) const;
+	UDynamicMeshComponent* GetCutTileVisual(int32 Index) const;
 	bool IsBallOnTiles() const;
 	FTransform MakeTileTransform(int32 Index, float ZOffset) const;
 	void HandlePlayerRespawned(AController* Controller);

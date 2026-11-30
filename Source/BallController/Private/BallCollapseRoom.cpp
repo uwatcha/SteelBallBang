@@ -49,6 +49,8 @@ ABallCollapseRoom::ABallCollapseRoom()
 	Tiles->SetupAttachment(GetRootComponent());
 	Tiles->SetMobility(EComponentMobility::Movable);
 	Tiles->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+	// 当たり判定のタイルはゲーム中は見せない（揺れ・落下は FallingTiles の見た目で表示し、当たり判定は動かさない）
+	Tiles->SetHiddenInGame(true);
 
 	FallingTiles = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("FallingTiles"));
 	FallingTiles->SetupAttachment(GetRootComponent());
@@ -74,6 +76,12 @@ UDynamicMeshComponent* ABallCollapseRoom::GetCutTileMesh(int32 Index) const
 	return CutTileMeshes.IsValidIndex(Cut) ? CutTileMeshes[Cut].Get() : nullptr;
 }
 
+UDynamicMeshComponent* ABallCollapseRoom::GetCutTileVisual(int32 Index) const
+{
+	const int32 Cut = TileCutIndex.IsValidIndex(Index) ? TileCutIndex[Index] : INDEX_NONE;
+	return CutTileVisuals.IsValidIndex(Cut) ? CutTileVisuals[Cut].Get() : nullptr;
+}
+
 void ABallCollapseRoom::DestroyCutTileMeshes()
 {
 	for (UDynamicMeshComponent* Mesh : CutTileMeshes)
@@ -84,6 +92,14 @@ void ABallCollapseRoom::DestroyCutTileMeshes()
 		}
 	}
 	CutTileMeshes.Reset();
+	for (UDynamicMeshComponent* Mesh : CutTileVisuals)
+	{
+		if (IsValid(Mesh))
+		{
+			Mesh->DestroyComponent();
+		}
+	}
+	CutTileVisuals.Reset();
 	// 一覧から漏れたもの（複製されたアクターなど）も目印で探して消す
 	TArray<UDynamicMeshComponent*> Others;
 	GetComponents<UDynamicMeshComponent>(Others);
@@ -110,6 +126,10 @@ void ABallCollapseRoom::BuildTiles()
 	{
 		return;
 	}
+
+	// ゲーム中だけ、当たり判定とは別の見た目用のタイルを作る（エディタでは当たり判定のタイルがそのまま見える）
+	const bool bGame = GetWorld() && GetWorld()->IsGameWorld();
+	Tiles->SetHiddenInGame(true); // 配置済みのアクターにも確実に効かせる
 
 	// 壁の内側の床の範囲
 	const float X0 = -RoomSize.X * 0.5f + GetFloorInset(ERoomSide::MinusX);
@@ -260,7 +280,27 @@ void ABallCollapseRoom::BuildTiles()
 			{
 				Mesh->SetMaterial(0, TileMaterial);
 			}
+			Mesh->SetHiddenInGame(true); // 見た目は下のコピーが受け持つ
 			TileCutIndex[i] = CutTileMeshes.Add(Mesh);
+
+			// 見た目のコピー（当たり判定なし）。揺れ・落下はこちらだけを動かす
+			UDynamicMeshComponent* Visual = nullptr;
+			if (bGame)
+			{
+				Visual = NewObject<UDynamicMeshComponent>(this, NAME_None, RF_Transient);
+				Visual->ComponentTags.Add(CollapseCutTileTag);
+				Visual->SetMobility(EComponentMobility::Movable);
+				Visual->SetupAttachment(GetRootComponent());
+				Visual->RegisterComponent();
+				Visual->SetRelativeLocation(Mesh->GetRelativeLocation());
+				Visual->GetDynamicMesh()->SetMesh(Dyn->GetMeshRef());
+				Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				if (TileMaterial)
+				{
+					Visual->SetMaterial(0, TileMaterial);
+				}
+			}
+			CutTileVisuals.Add(Visual);
 		}
 
 		// インスタンスの番号をタイルの番号とそろえるため、穴の中・くり抜いたタイルも見えない場所に1つ置く
@@ -270,6 +310,11 @@ void ABallCollapseRoom::BuildTiles()
 			T.SetLocation(FVector(T.GetLocation().X, T.GetLocation().Y, CollapseHiddenZ));
 		}
 		Tiles->AddInstance(T, /*bWorldSpace=*/false);
+		if (bGame)
+		{
+			// 見た目のタイルも同じ番号で置く（穴の中・くり抜いたタイルは見えない場所）
+			FallingTiles->AddInstance(T, /*bWorldSpace=*/false);
+		}
 	}
 
 	FallTime = FallDistance / FMath::Max(FallSpeed, 1.f);
@@ -475,23 +520,26 @@ void ABallCollapseRoom::Tick(float DeltaSeconds)
 			Tile.Timer += DeltaSeconds;
 			if (TileDistances[i] > CollapseFront)
 			{
-				// 下向きにだけ小刻みに揺らす（当たり判定ごと動く）
+				// 見た目だけを下向きに小刻みに揺らす。当たり判定は動かさない
+				// （当たり判定ごと揺らすと、隣のタイルとの段差や突き上げで鉄球が跳ね上がるため）
 				const float Z = -ShakeAmount * FMath::Abs(FMath::Sin(Tile.Timer * 40.f + i));
-				if (UDynamicMeshComponent* Cut = GetCutTileMesh(i))
+				if (GetCutTileMesh(i))
 				{
-					Cut->SetRelativeLocation(TileCenters[i] + FVector(0.f, 0.f, -FloorThickness * 0.5f + Z));
+					if (UDynamicMeshComponent* Visual = GetCutTileVisual(i))
+					{
+						Visual->SetRelativeLocation(TileCenters[i] + FVector(0.f, 0.f, -FloorThickness * 0.5f + Z));
+					}
 				}
 				else
 				{
-					Tiles->UpdateInstanceTransform(i, MakeTileTransform(i, Z), false, false, true);
+					FallingTiles->UpdateInstanceTransform(i, MakeTileTransform(i, Z), false, false, true);
 				}
 			}
 			else
 			{
-				// 床が消える線が来た: 当たり判定のあるタイルを見えない深さに移し、見た目だけのタイルを落とす
+				// 床が消える線が来た: 当たり判定を消し、見た目のタイルを落とす
 				if (UDynamicMeshComponent* Cut = GetCutTileMesh(i))
 				{
-					// くり抜いたタイルは、当たり判定を消してそのまま落とす
 					Cut->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				}
 				else
@@ -499,7 +547,6 @@ void ABallCollapseRoom::Tick(float DeltaSeconds)
 					FTransform Hidden = MakeTileTransform(i, 0.f);
 					Hidden.SetLocation(FVector(Hidden.GetLocation().X, Hidden.GetLocation().Y, CollapseHiddenZ));
 					Tiles->UpdateInstanceTransform(i, Hidden, false, false, true);
-					Tile.FallingIndex = FallingTiles->AddInstance(MakeTileTransform(i, 0.f), false);
 				}
 				Tile.State = ETileState::Falling;
 				Tile.Timer = 0.f;
@@ -517,17 +564,20 @@ void ABallCollapseRoom::Tick(float DeltaSeconds)
 				T.SetLocation(FVector(T.GetLocation().X, T.GetLocation().Y, CollapseHiddenZ));
 				Tile.State = ETileState::Gone;
 			}
-			if (UDynamicMeshComponent* Cut = GetCutTileMesh(i))
+			if (GetCutTileMesh(i))
 			{
-				Cut->SetRelativeLocation(TileCenters[i] + FVector(0.f, 0.f, -FloorThickness * 0.5f - Drop));
-				if (Tile.State == ETileState::Gone)
+				if (UDynamicMeshComponent* Visual = GetCutTileVisual(i))
 				{
-					Cut->SetVisibility(false);
+					Visual->SetRelativeLocation(TileCenters[i] + FVector(0.f, 0.f, -FloorThickness * 0.5f - Drop));
+					if (Tile.State == ETileState::Gone)
+					{
+						Visual->SetVisibility(false);
+					}
 				}
 			}
 			else
 			{
-				FallingTiles->UpdateInstanceTransform(Tile.FallingIndex, T, false, false, true);
+				FallingTiles->UpdateInstanceTransform(i, T, false, false, true);
 			}
 			bChanged = true;
 			break;
