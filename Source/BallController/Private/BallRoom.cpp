@@ -599,6 +599,46 @@ void ABallRoom::AddFloorBox(const FVector& Center, const FVector& Size, const FQ
 		FTransform(Rotation, Center), Size.X, Size.Y, Size.Z, 0, 0, 0, EGeometryScriptPrimitiveOriginMode::Center);
 }
 
+TArray<FVector2D> ABallRoom::MakeHolePolygon(const FRoomFloorHole& Hole, FVector2D& OutHalfSize, float& OutRadius) const
+{
+	const int32 Segs = FMath::Clamp(HoleCornerSegments, 1, 32);
+	// 円の穴は、Size の X を直径にして、角の丸の半径を半分にした角丸の四角（= 円）として作る
+	const float W = FMath::Max(Hole.Size.X, 1.f);
+	const float D = Hole.bCircle ? W : FMath::Max(Hole.Size.Y, 1.f);
+	const float R = Hole.bCircle ? W * 0.5f : FMath::Clamp(Hole.CornerRadius, 0.f, FMath::Min(W, D) * 0.5f);
+	// 真上から見た角丸の四角（反時計回り）。四隅の丸の中心を回って点を並べる
+	TArray<FVector2D> Poly;
+	const FVector2D Corners[4] = {
+		FVector2D( W * 0.5f - R,  D * 0.5f - R),
+		FVector2D(-W * 0.5f + R,  D * 0.5f - R),
+		FVector2D(-W * 0.5f + R, -D * 0.5f + R),
+		FVector2D( W * 0.5f - R, -D * 0.5f + R),
+	};
+	for (int32 c = 0; c < 4; ++c)
+	{
+		const int32 N = R > 0.5f ? Segs : 0;
+		for (int32 i = 0; i <= N; ++i)
+		{
+			const float A = FMath::DegreesToRadians(90.f * c + (N > 0 ? 90.f * i / N : 45.f));
+			const FVector2D P = Corners[c] + (R > 0.5f ? FVector2D(FMath::Cos(A), FMath::Sin(A)) * R
+				: FVector2D(FMath::Sign(FMath::Cos(A)) * W * 0.5f, FMath::Sign(FMath::Sin(A)) * D * 0.5f) - Corners[c]);
+			// 直線の辺の長さが 0 のとき（半径 = 辺の半分）は、同じ点が続くので飛ばす
+			if (Poly.Num() == 0 || FVector2D::Distance(Poly.Last(), P) > 0.01f)
+			{
+				Poly.Add(P);
+			}
+		}
+	}
+	if (Poly.Num() > 2 && FVector2D::Distance(Poly.Last(), Poly[0]) <= 0.01f)
+	{
+		Poly.Pop();
+	}
+
+	OutHalfSize = FVector2D(W * 0.5f, D * 0.5f);
+	OutRadius = R;
+	return Poly;
+}
+
 void ABallRoom::CutFloorHoles()
 {
 	if (!HoleToolMesh)
@@ -607,44 +647,15 @@ void ABallRoom::CutFloorHoles()
 	}
 	UDynamicMesh* Floor = FloorMesh->GetDynamicMesh();
 	const FVector2D Center2D(GetCenterOffset());
-	const int32 Segs = FMath::Clamp(HoleCornerSegments, 1, 32);
 
 	for (const FRoomFloorHole& Hole : FloorHoles)
 	{
-		// 円の穴は、Size の X を直径にして、角の丸の半径を半分にした角丸の四角（= 円）として作る
-		const float W = FMath::Max(Hole.Size.X, 1.f);
-		const float D = Hole.bCircle ? W : FMath::Max(Hole.Size.Y, 1.f);
-		const float R = Hole.bCircle ? W * 0.5f : FMath::Clamp(Hole.CornerRadius, 0.f, FMath::Min(W, D) * 0.5f);
+		FVector2D Half;
+		float R = 0.f;
+		const TArray<FVector2D> Poly = MakeHolePolygon(Hole, Half, R);
+		const float W = Half.X * 2.f;
 		// 部屋の中心を原点にした位置
 		const FVector2D C = Hole.Position - Center2D;
-
-		// 真上から見た角丸の四角（反時計回り）。四隅の丸の中心を回って点を並べる
-		TArray<FVector2D> Poly;
-		const FVector2D Corners[4] = {
-			FVector2D( W * 0.5f - R,  D * 0.5f - R),
-			FVector2D(-W * 0.5f + R,  D * 0.5f - R),
-			FVector2D(-W * 0.5f + R, -D * 0.5f + R),
-			FVector2D( W * 0.5f - R, -D * 0.5f + R),
-		};
-		for (int32 c = 0; c < 4; ++c)
-		{
-			const int32 N = R > 0.5f ? Segs : 0;
-			for (int32 i = 0; i <= N; ++i)
-			{
-				const float A = FMath::DegreesToRadians(90.f * c + (N > 0 ? 90.f * i / N : 45.f));
-				const FVector2D P = Corners[c] + (R > 0.5f ? FVector2D(FMath::Cos(A), FMath::Sin(A)) * R
-					: FVector2D(FMath::Sign(FMath::Cos(A)) * W * 0.5f, FMath::Sign(FMath::Sin(A)) * D * 0.5f) - Corners[c]);
-				// 直線の辺の長さが 0 のとき（半径 = 辺の半分）は、同じ点が続くので飛ばす
-				if (Poly.Num() == 0 || FVector2D::Distance(Poly.Last(), P) > 0.01f)
-				{
-					Poly.Add(P);
-				}
-			}
-		}
-		if (Poly.Num() > 2 && FVector2D::Distance(Poly.Last(), Poly[0]) <= 0.01f)
-		{
-			Poly.Pop();
-		}
 
 		// 床を上下に突き抜ける高さの柱にする（坂なら穴の範囲の高低差も足す）
 		const float Z0 = FMath::Min(GetFloorZ(C.X - W * 0.5f), GetFloorZ(C.X + W * 0.5f));

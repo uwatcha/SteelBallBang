@@ -373,6 +373,10 @@ protected:
 	// 床の端を、その面の境界線からどれだけ内側で止めるか (cm)。壁があれば壁の厚さ（壁の内側の面）、なければ 0（境界線まで伸ばす）
 	float GetFloorInset(ERoomSide Side) const;
 
+	// 床の穴を真上から見た形（角丸の四角か円）の点の並び（反時計回り、穴の中心が原点）。
+	// OutHalfSize は穴の半分の大きさ、OutRadius は角の丸の半径（崩れる床の部屋がタイルとの重なりを調べるのにも使う）
+	TArray<FVector2D> MakeHolePolygon(const FRoomFloorHole& Hole, FVector2D& OutHalfSize, float& OutRadius) const;
+
 	// 中心とサイズ (cm) と向きを指定して箱を1つ追加する（ローカル座標）
 	static void AddBox(UInstancedStaticMeshComponent* ISM, const FVector& Center, const FVector& Size, const FQuat& Rotation = FQuat::Identity);
 
