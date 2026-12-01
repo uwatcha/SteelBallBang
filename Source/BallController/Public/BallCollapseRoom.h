@@ -13,6 +13,10 @@
 class AController;
 class UDynamicMesh;
 class UDynamicMeshComponent;
+class ABallCollapseRoom;
+
+// 崩れが完全に終わった（全部のタイルが落ちきった）ときの通知。復活で元に戻るまで1回だけ
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCollapseFinished, ABallCollapseRoom*, Room);
 
 UCLASS(PrioritizeCategories=("Room"))
 class BALLCONTROLLER_API ABallCollapseRoom : public ABallRoom
@@ -32,6 +36,14 @@ public:
 	// 崩れを止めて、全部のタイルを元に戻す（鉄球が復活したときに自動で呼ばれる）
 	UFUNCTION(BlueprintCallable, Category="Room|Collapse")
 	void ResetCollapse();
+
+	// 崩れが完全に終わった（全部のタイルが落ちきった）ときに呼ばれる。Start After でつないだ次の部屋がこれを待つ
+	UPROPERTY(BlueprintAssignable, Category="Room|Collapse")
+	FOnCollapseFinished OnCollapseFinished;
+
+	// 崩れが完全に終わったか
+	UFUNCTION(BlueprintPure, Category="Room|Collapse")
+	bool IsCollapseFinished() const { return bCollapseFinished; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -108,6 +120,21 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Room|Collapse", meta=(ClampMin="0.0"))
 	float TriggerHeight = 150.f;
 
+	// ===== 連鎖 =====
+
+	// この部屋の崩れが終わってから崩れ始める。指定すると、鉄球が乗っても崩れ始めない（鉄球がいなくても崩れる）。
+	// 連鎖のときは Start Delay を使わず、すぐに1列目が揺れ始める（待ち時間は Start After Delay で決める）
+	UPROPERTY(EditInstanceOnly, Category="Room|Collapse|Chain")
+	TObjectPtr<ABallCollapseRoom> StartAfter;
+
+	// Start After が空のとき、このタグを持つ BallCollapseRoom を待つ（参照が消えたとき用の予備。None = 使わない）
+	UPROPERTY(EditAnywhere, Category="Room|Collapse|Chain")
+	FName StartAfterTag = NAME_None;
+
+	// 待っている部屋の崩れが終わってから、崩れ始めるまでの秒数
+	UPROPERTY(EditAnywhere, Category="Room|Collapse|Chain", meta=(ClampMin="0.0", Units="s"))
+	float StartAfterDelay = 0.f;
+
 	// ===== コンポーネント =====
 
 	// 当たり判定のタイル。揺れの間も動かさない。ゲーム中は見えない（見た目は FallingTiles が受け持つ）
@@ -162,4 +189,20 @@ private:
 	bool IsBallOnTiles() const;
 	FTransform MakeTileTransform(int32 Index, float ZOffset) const;
 	void HandlePlayerRespawned(AController* Controller);
+
+	// 崩れ始める（着地のときと同じ。InStartDelay 秒後に1列目が落ちる）
+	void StartCollapse(float InStartDelay);
+	// Start After / Start After Tag から待つ部屋を決める（なければ nullptr）
+	ABallCollapseRoom* ResolveStartAfter() const;
+	// 待つ部屋をたどって自分に戻ってくるか（自分自身を指す・輪になっている）
+	bool IsStartAfterLoop() const;
+	// 待っている部屋の崩れが終わった
+	UFUNCTION()
+	void HandleStartAfterFinished(ABallCollapseRoom* Room);
+	void StartChainedCollapse();
+
+	bool bCollapseFinished = false;
+	// 連鎖で待っている部屋（BeginPlay で決める）
+	TWeakObjectPtr<ABallCollapseRoom> ChainSource;
+	FTimerHandle ChainTimer;
 };

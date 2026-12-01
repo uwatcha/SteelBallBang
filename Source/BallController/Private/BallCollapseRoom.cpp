@@ -10,6 +10,8 @@
 #include "GeometryScript/MeshBooleanFunctions.h"
 #include "GeometryScript/MeshPrimitiveFunctions.h"
 #include "DrawDebugHelpers.h"
+#include "EngineUtils.h"
+#include "TimerManager.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -349,15 +351,109 @@ void ABallCollapseRoom::BeginPlay()
 	{
 		RespawnHandle = GameMode->OnPlayerRespawned.AddUObject(this, &ABallCollapseRoom::HandlePlayerRespawned);
 	}
+
+	// 連鎖: 待つ部屋の「崩れが終わった」通知を受け取る
+	if (ABallCollapseRoom* Source = ResolveStartAfter())
+	{
+		if (IsStartAfterLoop())
+		{
+			UE_LOG(LogTemp, Warning, TEXT("BallCollapseRoom %s: Start After が自分自身か輪になっているので、連鎖を使わずに鉄球の着地で崩れ始めます"), *GetName());
+		}
+		else
+		{
+			ChainSource = Source;
+			Source->OnCollapseFinished.AddDynamic(this, &ABallCollapseRoom::HandleStartAfterFinished);
+		}
+	}
 }
 
 void ABallCollapseRoom::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (ABallGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<ABallGameMode>() : nullptr)
+	if (UWorld* World = GetWorld())
 	{
-		GameMode->OnPlayerRespawned.Remove(RespawnHandle);
+		World->GetTimerManager().ClearTimer(ChainTimer);
+		if (ABallGameMode* GameMode = World->GetAuthGameMode<ABallGameMode>())
+		{
+			GameMode->OnPlayerRespawned.Remove(RespawnHandle);
+		}
+	}
+	if (ABallCollapseRoom* Source = ChainSource.Get())
+	{
+		Source->OnCollapseFinished.RemoveDynamic(this, &ABallCollapseRoom::HandleStartAfterFinished);
 	}
 	Super::EndPlay(EndPlayReason);
+}
+
+ABallCollapseRoom* ABallCollapseRoom::ResolveStartAfter() const
+{
+	if (IsValid(StartAfter))
+	{
+		return StartAfter;
+	}
+	if (!StartAfterTag.IsNone() && GetWorld())
+	{
+		for (TActorIterator<ABallCollapseRoom> It(GetWorld()); It; ++It)
+		{
+			if (IsValid(*It) && *It != this && It->ActorHasTag(StartAfterTag))
+			{
+				return *It;
+			}
+		}
+	}
+	return nullptr;
+}
+
+bool ABallCollapseRoom::IsStartAfterLoop() const
+{
+	const ABallCollapseRoom* Room = ResolveStartAfter();
+	for (int32 Step = 0; Room && Step < 64; ++Step)
+	{
+		if (Room == this)
+		{
+			return true;
+		}
+		Room = Room->ResolveStartAfter();
+	}
+	return false;
+}
+
+void ABallCollapseRoom::HandleStartAfterFinished(ABallCollapseRoom* Room)
+{
+	if (bTriggered)
+	{
+		return;
+	}
+	if (StartAfterDelay > 0.f && GetWorld())
+	{
+		GetWorld()->GetTimerManager().SetTimer(ChainTimer, this, &ABallCollapseRoom::StartChainedCollapse, StartAfterDelay, false);
+	}
+	else
+	{
+		StartChainedCollapse();
+	}
+}
+
+void ABallCollapseRoom::StartChainedCollapse()
+{
+	if (!bTriggered && TileStates.Num() == TileCenters.Num() && TileCenters.Num() > 0)
+	{
+		// 連鎖のときは Start Delay を使わない（待ち時間は Start After Delay で決める）
+		StartCollapse(0.f);
+	}
+}
+
+void ABallCollapseRoom::StartCollapse(float InStartDelay)
+{
+	bTriggered = true;
+	CollapseFront = -CollapseSpeed * InStartDelay;
+	for (int32 i = 0; i < TileStates.Num(); ++i)
+	{
+		if (TileStates[i].State == ETileState::Standing && TileDistances[i] <= StartDistance + KINDA_SMALL_NUMBER)
+		{
+			TileStates[i].State = ETileState::Shaking;
+			TileStates[i].Timer = 0.f;
+		}
+	}
 }
 
 void ABallCollapseRoom::HandlePlayerRespawned(AController* Controller)
@@ -367,6 +463,11 @@ void ABallCollapseRoom::HandlePlayerRespawned(AController* Controller)
 
 void ABallCollapseRoom::ResetCollapse()
 {
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(ChainTimer);
+	}
+	bCollapseFinished = false;
 	BuildTiles();
 }
 
@@ -466,6 +567,11 @@ void ABallCollapseRoom::Tick(float DeltaSeconds)
 			}
 			const FTransform TM = GetActorTransform();
 			DrawDebugLine(World, TM.TransformPosition(A), TM.TransformPosition(B), FColor::Green, false, -1.f, 0, 20.f);
+			// 連鎖で待つ部屋へ、黄色の線を引く
+			if (const ABallCollapseRoom* Source = ResolveStartAfter())
+			{
+				DrawDebugLine(World, GetActorLocation() + FVector(0.f, 0.f, 50.f), Source->GetActorLocation() + FVector(0.f, 0.f, 50.f), FColor::Yellow, false, -1.f, 0, 10.f);
+			}
 		}
 		return;
 	}
@@ -481,20 +587,12 @@ void ABallCollapseRoom::Tick(float DeltaSeconds)
 	// 1列目が落ちるのは着地の Start Delay 秒後になる
 	if (!bTriggered)
 	{
-		if (!IsBallOnTiles())
+		// 連鎖で待っている部屋は、鉄球が乗っても崩れ始めない（待っている部屋の崩れが終わるのを待つ）
+		if (ChainSource.IsValid() || !IsBallOnTiles())
 		{
 			return;
 		}
-		bTriggered = true;
-		CollapseFront = -CollapseSpeed * StartDelay;
-		for (int32 i = 0; i < TileStates.Num(); ++i)
-		{
-			if (TileStates[i].State == ETileState::Standing && TileDistances[i] <= StartDistance + KINDA_SMALL_NUMBER)
-			{
-				TileStates[i].State = ETileState::Shaking;
-				TileStates[i].Timer = 0.f;
-			}
-		}
+		StartCollapse(StartDelay);
 	}
 	else
 	{
@@ -592,5 +690,24 @@ void ABallCollapseRoom::Tick(float DeltaSeconds)
 	{
 		Tiles->MarkRenderStateDirty();
 		FallingTiles->MarkRenderStateDirty();
+	}
+
+	// 全部のタイルが落ちきったら、崩れが終わったことを1回だけ知らせる
+	if (!bCollapseFinished)
+	{
+		bool bAllGone = true;
+		for (const FTileRuntime& Tile : TileStates)
+		{
+			if (Tile.State != ETileState::Gone)
+			{
+				bAllGone = false;
+				break;
+			}
+		}
+		if (bAllGone)
+		{
+			bCollapseFinished = true;
+			OnCollapseFinished.Broadcast(this);
+		}
 	}
 }
