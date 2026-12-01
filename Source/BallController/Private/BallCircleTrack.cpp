@@ -1,6 +1,9 @@
 // Author: Claude（円軌道レール。BallCircleTrack.h の説明を参照）
 #include "BallCircleTrack.h"
 
+#include "ABallGameMode.h"
+#include "BallStartTrigger.h"
+#include "TimerManager.h"
 #include "Components/SceneComponent.h"
 #include "DrawDebugHelpers.h"
 #include "EngineUtils.h"
@@ -108,10 +111,57 @@ void ABallCircleTrack::BeginPlay()
 		ActiveMovers.Add(A);
 	}
 
+	if (ABallGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<ABallGameMode>() : nullptr)
+	{
+		RespawnHandle = GameMode->OnPlayerRespawned.AddUObject(this, &ABallCircleTrack::HandlePlayerRespawned);
+	}
+	ResetToStart();
+}
+
+void ABallCircleTrack::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(StartDelayTimer);
+		if (ABallGameMode* GameMode = World->GetAuthGameMode<ABallGameMode>())
+		{
+			GameMode->OnPlayerRespawned.Remove(RespawnHandle);
+		}
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void ABallCircleTrack::ResetToStart()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(StartDelayTimer);
+	}
 	ElapsedAngle = 0.f;
-	bMoving = bAutoStart;
 	TArray<AActor*> Current(ActiveMovers);
 	PlaceMovers(Current);
+
+	ResolvedTrigger = BallStartTrigger::Resolve(GetWorld(), StartTrigger, StartTriggerTag);
+	bWaitingForTrigger = ResolvedTrigger.IsValid();
+	bMoving = !bWaitingForTrigger && bAutoStart;
+}
+
+void ABallCircleTrack::StartMoving()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(StartDelayTimer);
+	}
+	bWaitingForTrigger = false;
+	bMoving = true;
+}
+
+void ABallCircleTrack::HandlePlayerRespawned(AController* Controller)
+{
+	if (bResetOnRespawn)
+	{
+		ResetToStart();
+	}
 }
 
 void ABallCircleTrack::Tick(float DeltaSeconds)
@@ -134,6 +184,20 @@ void ABallCircleTrack::Tick(float DeltaSeconds)
 		}
 #endif
 		return;
+	}
+
+	// トリガー待ち: 鉄球が入ったら（StartDelay 秒後に）回り始める。1回きりで、復活で元に戻るまで再び待たない
+	if (bWaitingForTrigger && BallStartTrigger::IsPlayerInside(ResolvedTrigger.Get()))
+	{
+		bWaitingForTrigger = false;
+		if (StartDelay > 0.f)
+		{
+			World->GetTimerManager().SetTimer(StartDelayTimer, this, &ABallCircleTrack::StartMoving, StartDelay, false);
+		}
+		else
+		{
+			StartMoving();
+		}
 	}
 
 	if (!bMoving)

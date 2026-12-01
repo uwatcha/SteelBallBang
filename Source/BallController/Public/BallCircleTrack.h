@@ -1,9 +1,11 @@
-// Author: Claude（円軌道レール。登録したActor（バンパー等）を、ワールドに置いた円の上で等間隔に回し続ける）
+// Author: Claude（円軌道レール。登録したActor（バンパー等）を、ワールドに置いた円の上で回し続ける。トリガーで始動・復活で元に戻す）
 #pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "BallCircleTrack.generated.h"
+
+class AController;
 
 UENUM(BlueprintType)
 enum class ECircleTrackSpacing : uint8
@@ -56,6 +58,22 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CircleTrack")
 	bool bAutoStart = true;
 
+	/** 鉄球がこのアクター（標準の Trigger Box など、当たり判定のあるもの）に入ったら回り始める。指定すると Auto Start は無視される。 */
+	UPROPERTY(EditInstanceOnly, BlueprintReadWrite, Category = "Trigger")
+	TObjectPtr<AActor> StartTrigger;
+
+	/** Start Trigger が空のとき、このタグを持つアクターをトリガーにする（参照が消えたとき用の予備。None = 使わない）。 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trigger")
+	FName StartTriggerTag = NAME_None;
+
+	/** トリガーに入ってから回り始めるまでの秒数。 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trigger", meta = (ClampMin = "0", Units = "s"))
+	float StartDelay = 0.f;
+
+	/** 鉄球が復活したら、開始時の状態（開始角度。トリガーがあれば止まった状態）に戻す。 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trigger")
+	bool bResetOnRespawn = true;
+
 	/** エディタ上で円を線で表示する（プレイ中は表示しない）。 */
 	UPROPERTY(EditAnywhere, Category = "CircleTrack|Editor")
 	bool bShowPathInEditor = true;
@@ -64,13 +82,18 @@ public:
 	FColor PathColor = FColor::Cyan;
 
 	UFUNCTION(BlueprintCallable, Category = "CircleTrack")
-	void StartMoving() { bMoving = true; }
+	void StartMoving();
 
 	UFUNCTION(BlueprintCallable, Category = "CircleTrack")
 	void StopMoving() { bMoving = false; }
 
+	/** 開始時の状態に戻す（トリガーがあれば止めて、もう一度トリガーを待つ）。復活時に自動で呼ばれる。 */
+	UFUNCTION(BlueprintCallable, Category = "Trigger")
+	void ResetToStart();
+
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual bool ShouldTickIfViewportsOnly() const override;
 
@@ -78,10 +101,17 @@ private:
 	void GatherMovers(TArray<AActor*>& Out) const;
 	void PlaceMovers(const TArray<AActor*>& InMovers);
 	FVector GetPointOnCircle(float AngleDeg) const;
+	void HandlePlayerRespawned(AController* Controller);
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AActor>> ActiveMovers;
 
 	float ElapsedAngle = 0.f;
 	bool bMoving = false;
+
+	/** トリガー待ちの間 true。 */
+	bool bWaitingForTrigger = false;
+	TWeakObjectPtr<AActor> ResolvedTrigger;
+	FTimerHandle StartDelayTimer;
+	FDelegateHandle RespawnHandle;
 };
