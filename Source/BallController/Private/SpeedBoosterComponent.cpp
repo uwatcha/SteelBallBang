@@ -1,0 +1,128 @@
+// Author: Claude（ファイル全体を Claude が実装。README.md「実装者の記録」参照）
+// スピードブースター（SB）。鉄球の BP に付けるコンポーネント。
+
+#include "SpeedBoosterComponent.h"
+#include "BallDebug.h"
+
+#include "BallLog.h"
+#include "MyPrimaryDataAsset.h"
+#include "SteelBallPawn.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/PrimitiveComponent.h"
+#include "GameFramework/PlayerController.h"
+
+namespace
+{
+	// SetSpeedCapMultiplier に渡す名前
+	const FName SpeedBoosterCapSource(TEXT("SpeedBooster"));
+}
+
+USpeedBoosterComponent::USpeedBoosterComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	// 物理の計算の前に力をかける
+	PrimaryComponentTick.TickGroup = TG_PrePhysics;
+	AbilityType = EBallAbility::SpeedBooster;
+}
+
+void USpeedBoosterComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	if (GetBall() == nullptr)
+	{
+		SB_LOG(LogTemp, Error, TEXT("SpeedBoosterComponent: 鉄球（SteelBallPawn）に付けてください"));
+	}
+	if (TuningData == nullptr)
+	{
+		SB_LOG(LogTemp, Warning, TEXT("SpeedBoosterComponent: TuningData が空なので SB は効きません"));
+	}
+}
+
+void USpeedBoosterComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (ASteelBallPawn* Ball = GetBall())
+	{
+		Ball->ClearSpeedCapMultiplier(SpeedBoosterCapSource);
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void USpeedBoosterComponent::OnAbilityStarted()
+{
+	// 倍率は TickComponent で毎フレームかけ直す（プレイ中に DataAsset を変えても反映するため）
+}
+
+void USpeedBoosterComponent::OnAbilityCompleted()
+{
+	// 離したら上限を元に戻す。速さはそのまま、あとは自然に減速する
+	if (ASteelBallPawn* Ball = GetBall())
+	{
+		Ball->ClearSpeedCapMultiplier(SpeedBoosterCapSource);
+	}
+}
+
+ASteelBallPawn* USpeedBoosterComponent::GetBall() const
+{
+	return Cast<ASteelBallPawn>(GetOwner());
+}
+
+FVector USpeedBoosterComponent::GetBoostDirection(const ASteelBallPawn* Ball, const FVector& Velocity) const
+{
+	const FVector Horizontal(Velocity.X, Velocity.Y, 0.f);
+	if (Horizontal.Size() >= TuningData->SBMinDirectionSpeed && !Horizontal.IsNearlyZero())
+	{
+		return Horizontal.GetSafeNormal();
+	}
+	// 止まりかけのときはカメラの前方向
+	if (const APlayerController* PC = Cast<APlayerController>(Ball->GetController()))
+	{
+		if (PC->PlayerCameraManager)
+		{
+			const FRotator YawRotation(0.f, PC->PlayerCameraManager->GetCameraRotation().Yaw, 0.f);
+			return FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
+		}
+	}
+	return Horizontal.GetSafeNormal();
+}
+
+void USpeedBoosterComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	ASteelBallPawn* Ball = GetBall();
+	if (Ball == nullptr || TuningData == nullptr) return;
+	UPrimitiveComponent* Body = Cast<UPrimitiveComponent>(Ball->GetRootComponent());
+	if (Body == nullptr || !Body->IsSimulatingPhysics()) return;
+
+	const float TargetSpeed = TuningData->MaxSpeed * TuningData->SBMaxSpeedRate;
+	const FVector Velocity = Body->GetPhysicsLinearVelocity();
+	const float HorizontalSpeed = FVector(Velocity.X, Velocity.Y, 0.f).Size();
+	const bool bGrounded = Ball->IsGrounded();
+	float AppliedAccel = 0.f;
+
+	if (bIsActive && !Ball->IsDead())
+	{
+		// 速度の上限を上げる（カーソルの力の上限、坂の下る速さの上限にも効く）
+		Ball->SetSpeedCapMultiplier(SpeedBoosterCapSource, TuningData->SBMaxSpeedRate);
+
+		// 空中では加速しない（Move と同じ決まり）。SB の最高速度に達したら加速をやめる
+		if (bGrounded && TargetSpeed > 0.f && HorizontalSpeed < TargetSpeed)
+		{
+			const float SpeedRatio = FMath::Clamp(HorizontalSpeed / TargetSpeed, 0.f, 1.f);
+			const float CurveRate = TuningData->SBAccelerationCurve.GetRichCurveConst()->Eval(SpeedRatio, 1.f);
+			AppliedAccel = TuningData->SBAcceleration * FMath::Max(0.f, CurveRate);
+			const FVector Direction = GetBoostDirection(Ball, Velocity);
+			// 加速度として加えるので、鉄球の重さに関係なく同じ加速になる
+			Body->AddForce(Direction * AppliedAccel, NAME_None, /*bAccelChange=*/true);
+		}
+	}
+
+#if WITH_EDITOR
+	if (bShowDebug)
+	{
+		SB_SCREEN(FColor::Orange, FString::Printf(TEXT("SB: %s  Speed: %.0f / %.0f  Accel: %.0f%s"),
+			!IsAbilityUsable() ? TEXT("LOCKED") : (bIsActive ? TEXT("ON") : TEXT("OFF")),
+			HorizontalSpeed, TargetSpeed, AppliedAccel, (bIsActive && !bGrounded) ? TEXT(" (Air)") : TEXT("")));
+	}
+#endif
+}
