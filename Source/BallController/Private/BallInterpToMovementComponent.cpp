@@ -42,6 +42,8 @@ void UBallInterpToMovementComponent::ApplyStartPosition()
 	}
 	// 軌道がまだ確定していなければ確定させる（確定済みなら何もしない）
 	FinaliseControlPoints();
+	// Duration はプレイ開始時に一度だけ速さ（TimeMultiplier）に変換されるので、あとから Duration を変えても反映されるようにここで計算し直す
+	TimeMultiplier = 1.f / FMath::Max(Duration, 0.1f);
 
 	// CurrentTime は軌道全体を 0〜1 で表す進み具合。StartLocation は変えないので、軌道は置いた位置が基準のまま
 	CurrentTime = FMath::Clamp(StartPosition, 0.f, 1.f);

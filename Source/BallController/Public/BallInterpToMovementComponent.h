@@ -43,7 +43,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trigger")
 	bool bResetOnRespawn = true;
 
-	/** StartPosition / bStartReversed の位置と向きにする。BeginPlay で自動で呼ばれる。 */
+	/** StartPosition / bStartReversed の位置と向きにし、Duration の変更も反映する。BeginPlay で自動で呼ばれる。プレイ中に値を変えたらこれを呼ぶ。 */
 	UFUNCTION(BlueprintCallable, Category = "Control")
 	void ApplyStartPosition();
 
