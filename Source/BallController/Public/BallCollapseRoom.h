@@ -104,6 +104,11 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Room|Collapse", meta=(ClampMin="0.0"))
 	float ShakeAmount = 4.f;
 
+	// オフにすると、着地してから Start Delay 秒のあいだは揺らさない（揺れは Start Delay が終わってから始まる）。
+	// 揺れるのは見た目だけなので、崩れるタイミングは変わらない
+	UPROPERTY(EditAnywhere, Category="Room|Collapse")
+	bool bShakeDuringStartDelay = true;
+
 	// 落ちる速さ (cm/s)。落ち始めたタイルには当たり判定がない
 	UPROPERTY(EditAnywhere, Category="Room|Collapse", meta=(ClampMin="1.0"))
 	float FallSpeed = 1000.f;
@@ -162,6 +167,7 @@ private:
 	TArray<FTileRuntime> TileStates;
 	bool bTriggered = false;
 	float CollapseFront = 0.f; // 床が消える線が今どこまで来たか（辺からの距離）
+	float ShakeHoldTimer = 0.f; // 残り何秒、揺れを止めておくか（bShakeDuringStartDelay がオフのとき）
 	FDelegateHandle RespawnHandle;
 
 	UPROPERTY(Transient)

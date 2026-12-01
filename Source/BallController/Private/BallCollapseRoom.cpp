@@ -331,6 +331,7 @@ void ABallCollapseRoom::BuildTiles()
 		}
 	}
 	bTriggered = false;
+	ShakeHoldTimer = 0.f;
 	CollapseFront = 0.f;
 }
 
@@ -446,6 +447,7 @@ void ABallCollapseRoom::StartCollapse(float InStartDelay)
 {
 	bTriggered = true;
 	CollapseFront = -CollapseSpeed * InStartDelay;
+	ShakeHoldTimer = bShakeDuringStartDelay ? 0.f : InStartDelay;
 	for (int32 i = 0; i < TileStates.Num(); ++i)
 	{
 		if (TileStates[i].State == ETileState::Standing && TileDistances[i] <= StartDistance + KINDA_SMALL_NUMBER)
@@ -597,6 +599,7 @@ void ABallCollapseRoom::Tick(float DeltaSeconds)
 	else
 	{
 		CollapseFront += CollapseSpeed * DeltaSeconds;
+		ShakeHoldTimer = FMath::Max(ShakeHoldTimer - DeltaSeconds, 0.f);
 	}
 	const float WarningFront = CollapseFront + WarningDistance;
 
@@ -620,7 +623,8 @@ void ABallCollapseRoom::Tick(float DeltaSeconds)
 			{
 				// 見た目だけを下向きに小刻みに揺らす。当たり判定は動かさない
 				// （当たり判定ごと揺らすと、隣のタイルとの段差や突き上げで鉄球が跳ね上がるため）
-				const float Z = -ShakeAmount * FMath::Abs(FMath::Sin(Tile.Timer * 40.f + i));
+				// Start Delay のあいだ揺らさない設定なら、その間は元の高さのまま
+				const float Z = ShakeHoldTimer > 0.f ? 0.f : -ShakeAmount * FMath::Abs(FMath::Sin(Tile.Timer * 40.f + i));
 				if (GetCutTileMesh(i))
 				{
 					if (UDynamicMeshComponent* Visual = GetCutTileVisual(i))
