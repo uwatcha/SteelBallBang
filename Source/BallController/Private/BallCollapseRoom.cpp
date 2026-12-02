@@ -59,10 +59,23 @@ ABallCollapseRoom::ABallCollapseRoom()
 	FallingTiles->SetMobility(EComponentMobility::Movable);
 	FallingTiles->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
+	FadingTiles = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("FadingTiles"));
+	FadingTiles->SetupAttachment(GetRootComponent());
+	FadingTiles->SetMobility(EComponentMobility::Movable);
+	FadingTiles->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	FadingTiles->SetCastShadow(false);
+
 	if (Cube)
 	{
 		Tiles->SetStaticMesh(Cube);
 		FallingTiles->SetStaticMesh(Cube);
+		FadingTiles->SetStaticMesh(Cube);
+	}
+
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> FallingMat(TEXT("/Game/LevelPrototyping/Materials/MI_PrototypeGrid_Translucent_Gray.MI_PrototypeGrid_Translucent_Gray"));
+	if (FallingMat.Succeeded())
+	{
+		FallingTileMaterial = FallingMat.Object;
 	}
 }
 
@@ -120,6 +133,8 @@ void ABallCollapseRoom::BuildTiles()
 	TileCutIndex.Reset();
 	Tiles->ClearInstances();
 	FallingTiles->ClearInstances();
+	FadingTiles->ClearInstances();
+	TileFadeIndex.Reset();
 	TileCenters.Reset();
 	TileDistances.Reset();
 	TileSizes.Reset();
@@ -201,14 +216,32 @@ void ABallCollapseRoom::BuildTiles()
 		FallingTiles->SetMaterial(0, TileMaterial);
 	}
 
+	// [12/2] 落ち始めたタイル用の半透明のマテリアル
+	if (FallingTileMaterial)
+	{
+		if (!FallingTileMID || FallingTileMID->Parent != FallingTileMaterial)
+		{
+			FallingTileMID = UMaterialInstanceDynamic::Create(FallingTileMaterial, this);
+		}
+		FallingTileMID->SetVectorParameterValue(CollapseTileColorParamName, TileColor);
+		FallingTileMID->SetScalarParameterValue(TEXT("Opacity"), FallingTileOpacity);
+		FadingTiles->SetMaterial(0, FallingTileMID);
+	}
+	else
+	{
+		FallingTileMID = nullptr;
+	}
+	TileFadeIndex.Init(INDEX_NONE, TileCenters.Num());
+
 	// 床の穴（Floor Holes。普通の部屋と同じ項目）の形を用意する
-	struct FHoleShape { FVector2D Center; FVector2D Half; float Radius; TArray<FVector2D> Poly; };
+	struct FHoleShape { FVector2D Center; FVector2D Half; float Radius; float Yaw = 0.f; TArray<FVector2D> Poly; };
 	TArray<FHoleShape> Holes;
 	for (const FRoomFloorHole& Hole : FloorHoles)
 	{
 		FHoleShape& Shape = Holes.AddDefaulted_GetRef();
 		Shape.Poly = MakeHolePolygon(Hole, Shape.Half, Shape.Radius);
 		Shape.Center = Hole.Position - FVector2D(GetCenterOffset());
+		Shape.Yaw = Hole.bCircle ? 0.f : Hole.Yaw;
 	}
 
 	TileCutIndex.Init(INDEX_NONE, TileCenters.Num());
@@ -225,7 +258,12 @@ void ABallCollapseRoom::BuildTiles()
 		for (int32 h = 0; h < Holes.Num(); ++h)
 		{
 			const FHoleShape& Shape = Holes[h];
-			if (RoundedRectDistance(TC - Shape.Center, Shape.Half + TH, Shape.Radius) >= 0.f)
+			// 穴の向きにそろえた座標で調べる（回した穴では、タイルを穴の向きで囲んだ箱で大きめに判定する。
+			// 実際には重なっていないタイルをくり抜こうとしても、形は変わらないので問題ない）
+			const float CosY = FMath::Abs(FMath::Cos(FMath::DegreesToRadians(Shape.Yaw)));
+			const float SinY = FMath::Abs(FMath::Sin(FMath::DegreesToRadians(Shape.Yaw)));
+			const FVector2D THInHole(CosY * TH.X + SinY * TH.Y, SinY * TH.X + CosY * TH.Y);
+			if (RoundedRectDistance((TC - Shape.Center).GetRotated(-Shape.Yaw), Shape.Half + THInHole, Shape.Radius) >= 0.f)
 			{
 				continue;
 			}
@@ -234,7 +272,7 @@ void ABallCollapseRoom::BuildTiles()
 			for (int32 c = 0; c < 4 && bAllCorners; ++c)
 			{
 				const FVector2D Corner = TC + FVector2D((c & 1) ? TH.X : -TH.X, (c & 2) ? TH.Y : -TH.Y);
-				bAllCorners = RoundedRectDistance(Corner - Shape.Center, Shape.Half, Shape.Radius) <= 0.f;
+				bAllCorners = RoundedRectDistance((Corner - Shape.Center).GetRotated(-Shape.Yaw), Shape.Half, Shape.Radius) <= 0.f;
 			}
 			if (bAllCorners)
 			{
@@ -333,6 +371,32 @@ void ABallCollapseRoom::BuildTiles()
 	bTriggered = false;
 	ShakeHoldTimer = 0.f;
 	CollapseFront = 0.f;
+}
+
+void ABallCollapseRoom::SwitchToFallingLook(int32 Index)
+{
+	if (FallingTileMID == nullptr)
+	{
+		return;
+	}
+	if (GetCutTileMesh(Index))
+	{
+		// くり抜いたタイルは自分のメッシュを持っているので、マテリアルだけ差し替える（作り直しのときに元に戻る）
+		if (UDynamicMeshComponent* Visual = GetCutTileVisual(Index))
+		{
+			Visual->SetMaterial(0, FallingTileMID);
+		}
+		return;
+	}
+	if (!TileFadeIndex.IsValidIndex(Index) || TileFadeIndex[Index] != INDEX_NONE)
+	{
+		return;
+	}
+	// 普通のタイルは、不透明の FallingTiles から隠して、半透明の FadingTiles に同じ位置で置き直す
+	FTransform Hidden = MakeTileTransform(Index, 0.f);
+	Hidden.SetLocation(FVector(Hidden.GetLocation().X, Hidden.GetLocation().Y, CollapseHiddenZ));
+	FallingTiles->UpdateInstanceTransform(Index, Hidden, false, false, true);
+	TileFadeIndex[Index] = FadingTiles->AddInstance(MakeTileTransform(Index, 0.f), /*bWorldSpace=*/false);
 }
 
 FTransform ABallCollapseRoom::MakeTileTransform(int32 Index, float ZOffset) const
@@ -650,6 +714,7 @@ void ABallCollapseRoom::Tick(float DeltaSeconds)
 					Hidden.SetLocation(FVector(Hidden.GetLocation().X, Hidden.GetLocation().Y, CollapseHiddenZ));
 					Tiles->UpdateInstanceTransform(i, Hidden, false, false, true);
 				}
+				SwitchToFallingLook(i);
 				Tile.State = ETileState::Falling;
 				Tile.Timer = 0.f;
 			}
@@ -677,6 +742,10 @@ void ABallCollapseRoom::Tick(float DeltaSeconds)
 					}
 				}
 			}
+			else if (TileFadeIndex.IsValidIndex(i) && TileFadeIndex[i] != INDEX_NONE)
+			{
+				FadingTiles->UpdateInstanceTransform(TileFadeIndex[i], T, false, false, true);
+			}
 			else
 			{
 				FallingTiles->UpdateInstanceTransform(i, T, false, false, true);
@@ -694,6 +763,7 @@ void ABallCollapseRoom::Tick(float DeltaSeconds)
 	{
 		Tiles->MarkRenderStateDirty();
 		FallingTiles->MarkRenderStateDirty();
+		FadingTiles->MarkRenderStateDirty();
 	}
 
 	// 全部のタイルが落ちきったら、崩れが終わったことを1回だけ知らせる

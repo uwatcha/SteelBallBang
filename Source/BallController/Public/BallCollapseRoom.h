@@ -121,6 +121,15 @@ protected:
 	UPROPERTY(VisibleAnywhere, Transient, Category="Room|Collapse")
 	float FallTime = 2.f;
 
+	// [12/2] 落ち始めたタイルに使うマテリアル（"Opacity" スカラーのパラメータを持つ半透明のもの）。空なら床と同じマテリアルのまま落ちる。
+	// 初期値は MI_PrototypeGrid_Translucent_Gray
+	UPROPERTY(EditAnywhere, Category="Room|Collapse")
+	TObjectPtr<UMaterialInterface> FallingTileMaterial;
+
+	// [12/2] 落ち始めたタイルの不透明度（マテリアルの "Opacity" パラメータに渡す。0 = 見えない、1 = 不透明）
+	UPROPERTY(EditAnywhere, Category="Room|Collapse", meta=(ClampMin="0.0", ClampMax="1.0", EditCondition="FallingTileMaterial != nullptr"))
+	float FallingTileOpacity = 0.5f;
+
 	// 鉄球の中心がタイルの上面からこの高さ (cm) 以内に来たら「乗った」とみなす
 	UPROPERTY(EditAnywhere, Category="Room|Collapse", meta=(ClampMin="0.0"))
 	float TriggerHeight = 150.f;
@@ -150,6 +159,10 @@ protected:
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> FallingTiles;
 
+	// [12/2] 落ち始めたタイルの見た目（Falling Tile Material を付ける。当たり判定なし）。落ち始めたタイルを FallingTiles からここへ移す
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> FadingTiles;
+
 private:
 	enum class ETileState : uint8 { Standing, Shaking, Falling, Gone };
 
@@ -173,6 +186,13 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> TileMaterial;
 
+	// [12/2] Falling Tile Material から作ったもの（不透明度を入れる）
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> FallingTileMID;
+
+	// [12/2] タイルの番号 → FadingTiles のインスタンス番号（まだ移していないタイルは INDEX_NONE）
+	TArray<int32> TileFadeIndex;
+
 	// 床の穴にかかったタイル（箱から穴をくり抜いたメッシュ）。タイルごとに1つ。ゲーム開始時と作り直しのたびに作り直す
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UDynamicMeshComponent>> CutTileMeshes;
@@ -194,6 +214,8 @@ private:
 	UDynamicMeshComponent* GetCutTileVisual(int32 Index) const;
 	bool IsBallOnTiles() const;
 	FTransform MakeTileTransform(int32 Index, float ZOffset) const;
+	// [12/2] 落ち始めたタイルの見た目を、半透明のマテリアルのものに切り替える
+	void SwitchToFallingLook(int32 Index);
 	void HandlePlayerRespawned(AController* Controller);
 
 	// 崩れ始める（着地のときと同じ。InStartDelay 秒後に1列目が落ちる）

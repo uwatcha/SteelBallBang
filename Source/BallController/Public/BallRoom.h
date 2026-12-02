@@ -99,6 +99,11 @@ struct FRoomFloorHole
 	// 角の丸の半径 (cm)。0 で角ばった四角。短い辺の半分まで（それ以上は半分として扱う）。円のときは使わない
 	UPROPERTY(EditAnywhere, Category="FloorHole", meta=(ClampMin="0.0", EditCondition="!bCircle"))
 	float CornerRadius = 100.f;
+
+	// 穴の回転（度）。真上から見て、穴の中心を軸に回す。0 で今までどおり（辺が X・Y にそろう）。円の穴では意味がない。
+	// 細長い穴を道の左右に少し斜めに置くと、進むほど道幅が細くなる
+	UPROPERTY(EditAnywhere, Category="FloorHole", meta=(ClampMin="-180.0", ClampMax="180.0", Units="deg"))
+	float Yaw = 0.f;
 };
 
 UCLASS(PrioritizeCategories=("Room"), HideCategories=(Rendering, Replication, Collision, HLOD, Input, LOD, Cooking, Physics, Networking, Navigation, Tags, Activation, "Actor Tick"))
@@ -317,6 +322,14 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Room|Color")
 	TObjectPtr<UMaterialInterface> BaseMaterial;
 
+	// [12/2 Claude] 部屋の床・壁に使うマテリアル。空でなく読み込めればこちらを使い、なければ BaseMaterial（BasicShapeMaterial）を使う。
+	// 初期値は鉄球の周りを透かす /Game/Materials/M_BasicShape_Occlusion（"Color" ベクトルパラメータを持つこと）
+	UPROPERTY(EditAnywhere, Category="Room|Color")
+	TSoftObjectPtr<UMaterialInterface> RoomMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/Materials/M_BasicShape_Occlusion.M_BasicShape_Occlusion")));
+
+	// [12/2 Claude] 床・壁の色付けに使う元マテリアル（RoomMaterial を読めればそれ、なければ BaseMaterial）
+	UMaterialInterface* GetRoomParentMaterial() const;
+
 	// ===== コンポーネント =====
 
 	// コンポーネントは数値から自動で作るので、詳細パネルには出さない
@@ -373,8 +386,8 @@ protected:
 	// 床の端を、その面の境界線からどれだけ内側で止めるか (cm)。壁があれば壁の厚さ（壁の内側の面）、なければ 0（境界線まで伸ばす）
 	float GetFloorInset(ERoomSide Side) const;
 
-	// 床の穴を真上から見た形（角丸の四角か円）の点の並び（反時計回り、穴の中心が原点）。
-	// OutHalfSize は穴の半分の大きさ、OutRadius は角の丸の半径（崩れる床の部屋がタイルとの重なりを調べるのにも使う）
+	// 床の穴を真上から見た形（角丸の四角か円）の点の並び（反時計回り、穴の中心が原点、Yaw で回したあと）。
+	// OutHalfSize は回す前の穴の半分の大きさ、OutRadius は角の丸の半径（崩れる床の部屋がタイルとの重なりを調べるのにも使う）
 	TArray<FVector2D> MakeHolePolygon(const FRoomFloorHole& Hole, FVector2D& OutHalfSize, float& OutRadius) const;
 
 	// 中心とサイズ (cm) と向きを指定して箱を1つ追加する（ローカル座標）

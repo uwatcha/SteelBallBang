@@ -116,6 +116,29 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera", meta=(UIMin=0, ClampMin=0, UIMax=30))
 	float DeathCameraTurnSpeed = 8.f;
 	
+	// [Claude] オン: カメラが物にめり込んでもカメラの距離を変えず（SpringArm の Do Collision Test をオフ）、
+	// カメラと鉄球の間にある物を、鉄球の周りだけ透かす。鉄球の BP に CameraOcclusionFadeComponent が付いていて、
+	// 透かしたい物のマテリアルが MPC_CameraOcclusion を読むようになっているときだけ効く
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera|Occlusion")
+	bool bCameraOcclusionFade = true;
+	
+	// [Claude] 透かした部分の不透明度（0 = 見えない、1 = 透かさない）。網点の細かさで表す。プレイ中に変えてもすぐ反映される
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera|Occlusion", meta=(EditCondition="bCameraOcclusionFade", UIMin=0, ClampMin=0, UIMax=1, ClampMax=1))
+	float CameraOcclusionOpacity = 0.3f;
+	
+	// [Claude] 透かす範囲の半径 (cm)。カメラ→鉄球の線からこの距離までの所を透かす
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera|Occlusion", meta=(EditCondition="bCameraOcclusionFade", UIMin=0, ClampMin=0, UIMax=1000, Units="cm"))
+	float CameraOcclusionHoleRadius = 150.f;
+	
+	// [Claude] 透かす範囲の縁をぼかす幅 (cm)。半径の内側のこの幅で、だんだん透けていく
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera|Occlusion", meta=(EditCondition="bCameraOcclusionFade", UIMin=0, ClampMin=0, UIMax=500, Units="cm"))
+	float CameraOcclusionHoleSoftness = 50.f;
+	
+	// [Claude] 鉄球の中心からこの高さより下は透かさない (cm, マイナスで下)。鉄球の手前の床まで透けないようにするため。
+	// 鉄球の半径より小さい値（床の面より下）にすると床も透ける。目安は 半径の半分くらい下（直径 100cm なら -25）
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Camera|Occlusion", meta=(EditCondition="bCameraOcclusionFade", UIMin=-500, UIMax=500, Units="cm"))
+	float CameraOcclusionMinHeight = -25.f;
+	
 	// [Claude] 死亡と判定されてから、チェックポイントで復活するまでの秒数
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="SteelBall|Respawn", meta=(UIMin=0, ClampMin=0, UIMax=10, Units="s"))
 	float RespawnDelay = 1.f;

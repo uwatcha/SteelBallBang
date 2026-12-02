@@ -634,6 +634,15 @@ TArray<FVector2D> ABallRoom::MakeHolePolygon(const FRoomFloorHole& Hole, FVector
 		Poly.Pop();
 	}
 
+	// 回転（円は回しても同じなので回さない）
+	if (!Hole.bCircle && !FMath::IsNearlyZero(Hole.Yaw))
+	{
+		for (FVector2D& P : Poly)
+		{
+			P = P.GetRotated(Hole.Yaw);
+		}
+	}
+
 	OutHalfSize = FVector2D(W * 0.5f, D * 0.5f);
 	OutRadius = R;
 	return Poly;
@@ -653,7 +662,12 @@ void ABallRoom::CutFloorHoles()
 		FVector2D Half;
 		float R = 0.f;
 		const TArray<FVector2D> Poly = MakeHolePolygon(Hole, Half, R);
-		const float W = Half.X * 2.f;
+		// X 方向の幅（回した穴は、回したあとの形の幅。坂の高低差を測るのに使う）
+		float W = 0.f;
+		for (const FVector2D& P : Poly)
+		{
+			W = FMath::Max(W, FMath::Abs(P.X) * 2.f);
+		}
 		// 部屋の中心を原点にした位置
 		const FVector2D C = Hole.Position - Center2D;
 
@@ -864,17 +878,24 @@ void ABallRoom::AddBox(UInstancedStaticMeshComponent* ISM, const FVector& Center
 	ISM->AddInstance(T, /*bWorldSpace=*/false);
 }
 
+UMaterialInterface* ABallRoom::GetRoomParentMaterial() const
+{
+	UMaterialInterface* Parent = RoomMaterial.LoadSynchronous();
+	return Parent ? Parent : BaseMaterial.Get();
+}
+
 void ABallRoom::ApplyColor(UInstancedStaticMeshComponent* ISM, const FLinearColor& Color, TObjectPtr<UMaterialInstanceDynamic>& MID)
 {
-	if (!BaseMaterial)
+	UMaterialInterface* Parent = GetRoomParentMaterial();
+	if (!Parent)
 	{
 		return;
 	}
 	// 元のマテリアルが変わったときだけ作り直し、それ以外は色だけ変える
 	// （ドラッグ中は OnConstruction が毎フレーム呼ばれるため）
-	if (!MID || MID->Parent != BaseMaterial)
+	if (!MID || MID->Parent != Parent)
 	{
-		MID = UMaterialInstanceDynamic::Create(BaseMaterial, this);
+		MID = UMaterialInstanceDynamic::Create(Parent, this);
 	}
 	MID->SetVectorParameterValue(RoomColorParamName, Color);
 	if (ISM->GetMaterial(0) != MID)
