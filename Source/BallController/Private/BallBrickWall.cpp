@@ -33,6 +33,8 @@ ABallBrickWall::ABallBrickWall()
 	WallMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WallMesh"));
 	WallMesh->SetupAttachment(Root);
 	WallMesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+	// 判定をすり抜けて直接ぶつかったときも分かるように、物理の衝突イベント（Hit）を出す
+	WallMesh->SetNotifyRigidBodyCollision(true);
 
 	// 鉄球（PhysicsActor = PhysicsBody）とだけ重なりを調べる。鉄箱なども引っかかるが、鉄球かどうかは処理の中で見分ける
 	BreakTrigger = CreateDefaultSubobject<UBoxComponent>(TEXT("BreakTrigger"));
@@ -100,25 +102,84 @@ void ABallBrickWall::BeginPlay()
 	ApplySize();
 	ApplyColor();
 	BreakTrigger->OnComponentBeginOverlap.AddDynamic(this, &ABallBrickWall::HandleTriggerOverlap);
+	BreakTrigger->OnComponentEndOverlap.AddDynamic(this, &ABallBrickWall::HandleTriggerEndOverlap);
+	WallMesh->OnComponentHit.AddDynamic(this, &ABallBrickWall::HandleWallHit);
+}
+
+USpeedBoosterComponent* ABallBrickWall::FindBooster(AActor* Actor)
+{
+	if (Cast<ASteelBallPawn>(Actor) == nullptr) return nullptr;
+	return Cast<USpeedBoosterComponent>(UBallAbilityComponent::FindAbility(Actor, EBallAbility::SpeedBooster));
+}
+
+void ABallBrickWall::BreakBy(USpeedBoosterComponent* Booster, bool bRestoreVelocity)
+{
+	UPrimitiveComponent* Body = Booster->GetOwner() ? Cast<UPrimitiveComponent>(Booster->GetOwner()->GetRootComponent()) : nullptr;
+	// ぶつかって落ちた速さは使わず、物理の計算の前の速度を使う
+	const FVector Velocity = bRestoreVelocity ? Booster->GetVelocityBeforePhysics()
+		: (Body ? Body->GetPhysicsLinearVelocity() : FVector::ZeroVector);
+	StopWatching();
+	Break(Velocity.GetSafeNormal());
+	if (bRestoreVelocity && Body && Body->IsSimulatingPhysics())
+	{
+		Body->SetPhysicsLinearVelocity(Velocity);
+	}
+}
+
+void ABallBrickWall::StopWatching()
+{
+	if (USpeedBoosterComponent* Booster = WatchedBooster.Get())
+	{
+		Booster->OnRammingChanged.RemoveDynamic(this, &ABallBrickWall::HandleRammingChanged);
+	}
+	WatchedBooster.Reset();
+}
+
+void ABallBrickWall::HandleTriggerEndOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex)
+{
+	if (WatchedBooster.IsValid() && WatchedBooster->GetOwner() == OtherActor)
+	{
+		StopWatching();
+	}
+}
+
+void ABallBrickWall::HandleRammingChanged(bool bIsRamming)
+{
+	USpeedBoosterComponent* Booster = WatchedBooster.Get();
+	if (bBroken || !bIsRamming || Booster == nullptr) return;
+	SB_LOG(LogTemp, Log, TEXT("%s: 判定の中で突進中になったので壊す"), *GetName());
+	BreakBy(Booster, false);
+}
+
+void ABallBrickWall::HandleWallHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit)
+{
+	if (bBroken) return;
+	USpeedBoosterComponent* Booster = FindBooster(OtherActor);
+	// Hit の時点では速さが落ちているので、このフレームのはじめに判定した「突進中」の状態で決める
+	if (Booster == nullptr || !Booster->IsRamming()) return;
+	SB_LOG(LogTemp, Log, TEXT("%s: 判定をすり抜けて直接ぶつかったので、壊して速度を戻す"), *GetName());
+	BreakBy(Booster, true);
 }
 
 void ABallBrickWall::HandleTriggerOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
 	int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
 	if (bBroken) return;
-	const ASteelBallPawn* Ball = Cast<ASteelBallPawn>(OtherActor);
-	if (Ball == nullptr) return;
+	USpeedBoosterComponent* Booster = FindBooster(OtherActor);
+	if (Booster == nullptr) return;
 	// 突進中かは鉄球側が決める（閾値は鉄球の DataAsset）。まだ壁にぶつかる前なので、速さは落ちていない
-	const USpeedBoosterComponent* Booster = Cast<USpeedBoosterComponent>(
-		UBallAbilityComponent::FindAbility(Ball, EBallAbility::SpeedBooster));
-	if (Booster == nullptr || !Booster->CanBreakWall()) return;
-
-	FVector Direction = FVector::ZeroVector;
-	if (UPrimitiveComponent* Body = Cast<UPrimitiveComponent>(Ball->GetRootComponent()))
+	if (Booster->CanBreakWall())
 	{
-		Direction = Body->GetPhysicsLinearVelocity().GetSafeNormal();
+		BreakBy(Booster, false);
+		return;
 	}
-	Break(Direction);
+	// まだ突進中でないなら、判定の中にいる間に突進中になるのを待つ（イベントで知らせてもらう）
+	const UPrimitiveComponent* Body = Cast<UPrimitiveComponent>(OtherActor->GetRootComponent());
+	SB_LOG(LogTemp, Log, TEXT("%s: 突進中ではない（SB の秒数 %.2f、速さ %.0f）"), *GetName(),
+		Booster->GetActiveTime(), Body ? Body->GetComponentVelocity().Size() : 0.f);
+	StopWatching();
+	WatchedBooster = Booster;
+	Booster->OnRammingChanged.AddUniqueDynamic(this, &ABallBrickWall::HandleRammingChanged);
 }
 
 void ABallBrickWall::Break(FVector Direction)

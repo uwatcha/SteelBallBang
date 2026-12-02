@@ -16,6 +16,7 @@ class UStaticMesh;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class USoundBase;
+class USpeedBoosterComponent;
 
 UCLASS(PrioritizeCategories=("BrickWall"))
 class BALLCONTROLLER_API ABallBrickWall : public ABallOpeningActor
@@ -111,6 +112,21 @@ private:
 	void HandleTriggerOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
 		int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
 
+	UFUNCTION()
+	void HandleTriggerEndOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
+
+	// 判定の中にいる間に突進中になったとき（判定に入ったときはまだ突進中でなかった場合）
+	UFUNCTION()
+	void HandleRammingChanged(bool bIsRamming);
+
+	// 判定をすり抜けて壁に直接ぶつかったとき（速くて1フレームで判定を越えた場合）
+	UFUNCTION()
+	void HandleWallHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit);
+
+	static USpeedBoosterComponent* FindBooster(AActor* Actor);
+	void BreakBy(USpeedBoosterComponent* Booster, bool bRestoreVelocity);
+	void StopWatching();
+
 	void ApplySize();
 	void ApplyColor();
 	void SpawnDebris(const FVector& Direction);
@@ -126,4 +142,7 @@ private:
 	TArray<TObjectPtr<UStaticMeshComponent>> Debris;
 
 	FTimerHandle DebrisTimer;
+
+	// 判定の中にいて、まだ突進中でない鉄球の SB（突進中になるのを待つ）
+	TWeakObjectPtr<USpeedBoosterComponent> WatchedBooster;
 };

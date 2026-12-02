@@ -119,6 +119,7 @@ void USpeedBoosterComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 
 	const float TargetSpeed = TuningData->MaxSpeed * TuningData->SBMaxSpeedRate;
 	const FVector Velocity = Body->GetPhysicsLinearVelocity();
+	VelocityBeforePhysics = Velocity;
 	const float HorizontalSpeed = FVector(Velocity.X, Velocity.Y, 0.f).Size();
 	const bool bGrounded = Ball->IsGrounded();
 	float AppliedAccel = 0.f;

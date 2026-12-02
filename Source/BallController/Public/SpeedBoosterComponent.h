@@ -37,6 +37,12 @@ public:
 	UFUNCTION(BlueprintPure, Category="SpeedBooster")
 	bool IsRamming() const { return bIsRamming; }
 
+	// SB を押し続けている秒数（離すと 0）
+	float GetActiveTime() const { return ActiveTime; }
+
+	// 物理の計算の前（このフレームのはじめ）の鉄球の速度。壁にぶつかって速さが落ちたときに、元の速さに戻すために使う
+	FVector GetVelocityBeforePhysics() const { return VelocityBeforePhysics; }
+
 	// 突進中になった・終わったときに1回だけ呼ばれる。効果音やエフェクトをここにつなぐ
 	UPROPERTY(BlueprintAssignable, Category="SpeedBooster")
 	FOnRammingChanged OnRammingChanged;
@@ -59,6 +65,7 @@ private:
 	// SB を押し続けている秒数
 	float ActiveTime = 0.f;
 	bool bIsRamming = false;
+	FVector VelocityBeforePhysics = FVector::ZeroVector;
 	void SetRamming(bool bNewRamming);
 
 	ASteelBallPawn* GetBall() const;
