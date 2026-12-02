@@ -99,9 +99,6 @@ private:
 	// [Claude] 最後に反映した CameraArmLength。値が変わった時だけ反映し、デバッグズームを毎フレーム上書きしないため
 	float LastAppliedCameraArmLength = -1.f;
 	
-	// [Claude] 接地判定。鉄球の中心から真下に「半径 + GroundCheckMargin」だけ線を飛ばし、何かに当たれば接地中とみなす
-	bool IsGrounded() const;
-	
 	// [Claude] ワールドの重力を切り、DataAsset の GravityZ を毎フレーム加速度として加える (鉄球だけの重力)
 	void ApplyGravity() const;
 	
@@ -177,6 +174,10 @@ public:
 	
 	// [Claude] 死んでいるか
 	bool IsDead() const { return bIsDead; }
+	
+	// [Claude] 接地判定。鉄球の中心から真下に「半径 + GroundCheckMargin」だけ線を飛ばし、何かに当たれば接地中とみなす
+	// （12/2 スピードブースターから使うため public に移動）
+	bool IsGrounded() const;
 	
 	// [Claude] 果てのない落下死の判定の深さ（DataAsset の WorldKillDepth）
 	float GetWorldKillDepth() const { return WorldKillDepth; }

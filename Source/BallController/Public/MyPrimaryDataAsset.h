@@ -46,6 +46,10 @@ public:
 		FRichCurve* MFOut = MFOutOfRangeCurve.GetRichCurve();
 		MFOut->AddKey(0.f, 1.f);
 		MFOut->AddKey(1.f, 1.f);
+		// [Claude] SB の加速カーブ: 1 のまま横ばい (最高速度まで同じ加速度)
+		FRichCurve* SBAccel = SBAccelerationCurve.GetRichCurve();
+		SBAccel->AddKey(0.f, 1.f);
+		SBAccel->AddKey(1.f, 1.f);
 	}
 	
 	// ===== Cursor|Force : カーソル入力から作る力 =====
@@ -177,7 +181,27 @@ public:
 	// 半透明の領域の不透明度 (マテリアルの "Opacity" パラメータに渡す。0 = 透明、1 = 不透明)
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce", meta=(UIMin=0, ClampMin=0, UIMax=1, ClampMax=1))
 	float MFFieldOpacity = 0.2f;
-	
+
+	// ===== Ability|SpeedBooster : スピードブースター [Claude] =====
+	// SpeedBoosterComponent（鉄球の BP に付ける）が毎フレーム読む。プレイ中に書き換えてもすぐ反映される
+
+	// キーを押している間、進行方向にかける加速度 (cm/s²)。加速度なので、鉄球の重さに関係なく同じ加速になる
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster", meta=(UIMin=0, ClampMin=0, UIMax=10000))
+	float SBAcceleration = 1000.f;
+
+	// SB の最高速度を、上の MaxSpeed の何倍にするか。押している間は速度の上限（カーソルの力・坂の下る速さの上限）もこの倍率になる
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster", meta=(UIMin=1, ClampMin=0, UIMax=20))
+	float SBMaxSpeedRate = 3.f;
+
+	// 速さに応じた加速の伸び方。X: 0 = 停止、1 = SB の最高速度。Y: 加速度にかける倍率
+	// 例: (0, 1)→(1, 0.3) にすると、出だしは強く、最高速度の近くでゆるく加速する
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster", meta=(XAxisName="Speed (0=Stop, 1=SB Max)", YAxisName="Accel Rate"))
+	FRuntimeFloatCurve SBAccelerationCurve;
+
+	// この速さ (cm/s) より遅いときは、進行方向ではなくカメラの前方向に加速する（止まっている状態から使うため）
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster", meta=(UIMin=0, ClampMin=0, UIMax=500, ForceUnits="cm/s"))
+	float SBMinDirectionSpeed = 50.f;
+
 	// ===== SteelBall|Physics : 鉄球の物理パラメータ =====
 	
 	// SteelBallの質量(kg)
