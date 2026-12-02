@@ -12,7 +12,7 @@
 class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
-class ABallDoor;
+class ABallOpeningActor;
 class UDynamicMeshComponent;
 class UDynamicMesh;
 class UChildActorComponent;
@@ -69,12 +69,12 @@ struct FRoomOpening
 	UPROPERTY(EditAnywhere, Category="Opening", meta=(ClampMin="0.0"))
 	float Bottom = 0.f;
 
-	// この穴に置く扉（スポイトでレベル上の BP_BallDoor を選ぶ）。
+	// この穴に置く扉かレンガの壁（スポイトでレベル上の BP_BallDoor / BallBrickWall を選ぶ）。
 	// 部屋が扉をこの穴の位置・向き・大きさ（幅・高さ・壁の厚さ）に自動で合わせる。
-	// 扉のある穴は、穴の下の壁（床の厚さぶん）を作らない。沈みきった扉の上面がそこの床になる。
+	// 扉のある穴は、穴の下の壁（床の厚さぶん）を作らない。沈みきった扉の上面がそこの床になる（レンガの壁は作る）。
 	// 2部屋で共有する壁の扉は、穴を持っている方の部屋にだけ登録する
 	UPROPERTY(EditInstanceOnly, Category="Opening")
-	TObjectPtr<ABallDoor> Door;
+	TObjectPtr<ABallOpeningActor> Door;
 };
 
 // 床にあける角丸の四角い穴（鉄球が落ちる穴）

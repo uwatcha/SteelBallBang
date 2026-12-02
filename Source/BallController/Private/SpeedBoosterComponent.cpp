@@ -50,6 +50,27 @@ void USpeedBoosterComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void USpeedBoosterComponent::OnAbilityStarted()
 {
 	// 倍率は TickComponent で毎フレームかけ直す（プレイ中に DataAsset を変えても反映するため）
+	ActiveTime = 0.f;
+}
+
+bool USpeedBoosterComponent::CanBreakWall() const
+{
+	const ASteelBallPawn* Ball = GetBall();
+	if (!bIsActive || TuningData == nullptr || Ball == nullptr || Ball->IsDead()) return false;
+	if (TuningData->SBRamActiveTime > 0.f && ActiveTime < TuningData->SBRamActiveTime) return false;
+	if (TuningData->SBRamSpeed > 0.f)
+	{
+		UPrimitiveComponent* Body = Cast<UPrimitiveComponent>(Ball->GetRootComponent());
+		if (Body == nullptr || Body->GetPhysicsLinearVelocity().Size() < TuningData->SBRamSpeed) return false;
+	}
+	return true;
+}
+
+void USpeedBoosterComponent::SetRamming(bool bNewRamming)
+{
+	if (bIsRamming == bNewRamming) return;
+	bIsRamming = bNewRamming;
+	OnRammingChanged.Broadcast(bIsRamming);
 }
 
 void USpeedBoosterComponent::OnAbilityCompleted()
@@ -59,6 +80,8 @@ void USpeedBoosterComponent::OnAbilityCompleted()
 	{
 		Ball->ClearSpeedCapMultiplier(SpeedBoosterCapSource);
 	}
+	ActiveTime = 0.f;
+	SetRamming(false);
 }
 
 ASteelBallPawn* USpeedBoosterComponent::GetBall() const
@@ -100,6 +123,13 @@ void USpeedBoosterComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	const bool bGrounded = Ball->IsGrounded();
 	float AppliedAccel = 0.f;
 
+	if (bIsActive)
+	{
+		ActiveTime += DeltaTime;
+	}
+	// 突進の状態が変わったときだけイベントを出す（速さが閾値を超えたことは、毎フレーム比べないと分からない）
+	SetRamming(CanBreakWall());
+
 	if (bIsActive && !Ball->IsDead())
 	{
 		// 速度の上限を上げる（カーソルの力の上限、坂の下る速さの上限にも効く）
@@ -120,9 +150,10 @@ void USpeedBoosterComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 #if WITH_EDITOR
 	if (bShowDebug)
 	{
-		SB_SCREEN(FColor::Orange, FString::Printf(TEXT("SB: %s  Speed: %.0f / %.0f  Accel: %.0f%s"),
+		SB_SCREEN(FColor::Orange, FString::Printf(TEXT("SB: %s  Speed: %.0f / %.0f  Accel: %.0f  Time: %.1f%s%s"),
 			!IsAbilityUsable() ? TEXT("LOCKED") : (bIsActive ? TEXT("ON") : TEXT("OFF")),
-			HorizontalSpeed, TargetSpeed, AppliedAccel, (bIsActive && !bGrounded) ? TEXT(" (Air)") : TEXT("")));
+			HorizontalSpeed, TargetSpeed, AppliedAccel, ActiveTime,
+			(bIsActive && !bGrounded) ? TEXT(" (Air)") : TEXT(""), bIsRamming ? TEXT("  RAM!") : TEXT("")));
 	}
 #endif
 }

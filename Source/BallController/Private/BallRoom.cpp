@@ -3,7 +3,7 @@
 
 #include "BallRoom.h"
 
-#include "BallDoor.h"
+#include "BallOpeningActor.h"
 #include "BallCheckpoint.h"
 #include "DrawDebugHelpers.h"
 #include "EngineUtils.h"
@@ -748,7 +748,7 @@ void ABallRoom::BuildWall(ERoomSide Side)
 		H.U1 = FMath::Clamp(O.Offset + O.Width * 0.5f, UMin, UMax);
 		H.Z0 = FMath::Clamp(O.Bottom, 0.f, WallHeight);
 		// 扉のある床ぎわの穴は、穴の下の壁も作らない（沈んだ扉が入る場所）
-		if (O.Door && O.Bottom <= 0.f)
+		if (O.Door && O.Door->NeedsSpaceBelow() && O.Bottom <= 0.f)
 		{
 			H.Z0 = WallBottom;
 		}
@@ -833,7 +833,7 @@ void ABallRoom::FitDoors()
 	const FTransform RoomTM = GetActorTransform();
 	for (const FRoomOpening& O : Openings)
 	{
-		ABallDoor* Door = O.Door;
+		ABallOpeningActor* Door = O.Door;
 		if (!Door || O.Width <= 0.f)
 		{
 			continue;

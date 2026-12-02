@@ -224,6 +224,17 @@ public:
 	// この速さ (cm/s) より遅いときは、進行方向ではなくカメラの前方向に加速する（止まっている状態から使うため）
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster", meta=(UIMin=0, ClampMin=0, UIMax=500, ForceUnits="cm/s"))
 	float SBMinDirectionSpeed = 50.f;
+	
+	// ----- 突進（レンガの壁を壊せる状態）。SB を押していて、0 でない条件を全部満たしたら突進中 -----
+	// 効果音やエフェクトは、SpeedBoosterComponent の On Ramming Changed イベントにつなぐ
+	
+	// 突進とみなすのに必要な、SB を押し続けた秒数。0 なら見ない
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster", meta=(UIMin=0, ClampMin=0, UIMax=10, Units="s"))
+	float SBRamActiveTime = 1.f;
+	
+	// 突進とみなすのに必要な、鉄球の速さ (cm/s)。0 なら見ない。方向転換で遅くなったときに壊さないための最低速度としても使う
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster", meta=(UIMin=0, ClampMin=0, UIMax=5000, ForceUnits="cm/s"))
+	float SBRamSpeed = 300.f;
 
 	// ===== SteelBall|Physics : 鉄球の物理パラメータ =====
 	

@@ -1,10 +1,11 @@
 // Author: Claude（Claude が実装。README.md「実装者の記録」参照）
 // スイッチ（ABallSwitch）と連動し、条件を満たすと下に沈んで通れるようになる扉。
+// 部屋の穴（Openings）に置ける物の親クラス ABallOpeningActor を継承する（12/2）。
 
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
+#include "BallOpeningActor.h"
 #include "BallDoor.generated.h"
 
 class ABallSwitch;
@@ -13,7 +14,7 @@ class UMaterialInstanceDynamic;
 class UMaterialInterface;
 
 UCLASS(PrioritizeCategories=("Door"))
-class BALLCONTROLLER_API ABallDoor : public AActor
+class BALLCONTROLLER_API ABallDoor : public ABallOpeningActor
 {
 	GENERATED_BODY()
 
@@ -28,7 +29,10 @@ public:
 
 	// 扉の大きさ (cm) を指定する。足元（アクターの位置）から上に立つ。BallRoom が穴に合わせるときに呼ぶ
 	// Width = 壁に沿った幅（ローカル Y）、Height = 高さ、Thickness = 厚さ（ローカル X）
-	void FitSize(float Width, float Height, float Thickness);
+	virtual void FitSize(float Width, float Height, float Thickness) override;
+
+	// [Claude 12/2] 沈んだ扉が入るので、穴の下の壁は作らない
+	virtual bool NeedsSpaceBelow() const override { return true; }
 
 protected:
 	virtual void BeginPlay() override;

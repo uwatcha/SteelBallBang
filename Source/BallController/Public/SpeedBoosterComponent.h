@@ -3,6 +3,7 @@
 // キーを押している間、接地中なら鉄球の今の進行方向に加速し続ける（止まりかけのときはカメラの前方向）。
 // カーソルの操作（Pawn の Move）はそのまま効くが、加速のほうが強いので急には曲がれない。
 // 押している間は速度の上限を MaxSpeed × SBMaxSpeedRate に上げる（坂の部屋の下る速さの上限にも効く）。
+// 条件を満たすと「突進中」になり、レンガの壁（ABallBrickWall）を壊せる。突進の閾値は鉄球側（DataAsset）が持つ（12/2）。
 // 調整値は全て DataAsset（Ability|SpeedBooster）で設定する。取得の確認と入力は親クラス UBallAbilityComponent が行う。
 
 #pragma once
@@ -14,6 +15,9 @@
 class UMyPrimaryDataAsset;
 class ASteelBallPawn;
 
+// 突進中になった（true）・突進が終わった（false）ときのイベント
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnRammingChanged, bool, bIsRamming);
+
 UCLASS(ClassGroup=(Ability), meta=(BlueprintSpawnableComponent), PrioritizeCategories=("SpeedBooster", "Ability"))
 class BALLCONTROLLER_API USpeedBoosterComponent : public UBallAbilityComponent
 {
@@ -23,6 +27,19 @@ public:
 	USpeedBoosterComponent();
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
+	// 今、レンガの壁を壊せる状態（突進中）か。DataAsset の SBRamActiveTime / SBRamSpeed で判定する。
+	// レンガの壁は、手前の判定に鉄球が触れた瞬間にこれを呼ぶ
+	UFUNCTION(BlueprintPure, Category="SpeedBooster")
+	bool CanBreakWall() const;
+
+	// 突進中か（On Ramming Changed で最後に知らせた状態）
+	UFUNCTION(BlueprintPure, Category="SpeedBooster")
+	bool IsRamming() const { return bIsRamming; }
+
+	// 突進中になった・終わったときに1回だけ呼ばれる。効果音やエフェクトをここにつなぐ
+	UPROPERTY(BlueprintAssignable, Category="SpeedBooster")
+	FOnRammingChanged OnRammingChanged;
 
 protected:
 	virtual void BeginPlay() override;
@@ -39,6 +56,11 @@ protected:
 	bool bShowDebug = true;
 
 private:
+	// SB を押し続けている秒数
+	float ActiveTime = 0.f;
+	bool bIsRamming = false;
+	void SetRamming(bool bNewRamming);
+
 	ASteelBallPawn* GetBall() const;
 	// 加速する向き（水平の単位ベクトル）。進行方向、止まりかけならカメラの前方向
 	FVector GetBoostDirection(const ASteelBallPawn* Ball, const FVector& Velocity) const;
