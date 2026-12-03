@@ -161,7 +161,7 @@ public:
 	// ===== Ability|MagneticForce : マグネティックフォース [Claude] =====
 	// MagneticForceComponent（鉄球の BP に付ける）が毎フレーム読む。プレイ中に書き換えてもすぐ反映される
 	
-	// 射程距離 (cm)。キーを押している間、球の中心からこの距離の中にある対象を全てつかむ。半透明の領域もこの大きさ
+	// 射程距離 (cm)。キーを押している間、球の中心からこの距離の中に一部でも入っている対象を全てつかむ。雷の円もこの大きさ
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce", meta=(UIMin=0, ClampMin=0, UIMax=10000, Units="cm"))
 	float MFRange = 1000.f;
 	
@@ -197,13 +197,44 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce")
 	FName MFTargetTag = TEXT("Magnetic");
 	
-	// 半透明の領域の色 (マテリアルの "Color" パラメータに渡す)
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce")
-	FLinearColor MFFieldColor = FLinearColor(0.2f, 0.6f, 1.f);
-	
-	// 半透明の領域の不透明度 (マテリアルの "Opacity" パラメータに渡す。0 = 透明、1 = 不透明)
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce", meta=(UIMin=0, ClampMin=0, UIMax=1, ClampMax=1))
-	float MFFieldOpacity = 0.2f;
+	// ----- 雷のエフェクト（2026-12-03 スレッド『MFのグラフィックの向上』で半透明の球から置き換え） -----
+	// 発動中は射程の大きさの円を雷の線で描く (中は塗らない)。対象を引っ張っている間は、球と対象の間にも同じ雷を出す
+
+	// 雷の色 (マテリアルの "Color" パラメータに渡す)。初期値は少し青みがかった鉄色
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce|Lightning")
+	FLinearColor MFLightningColor = FLinearColor(0.55f, 0.62f, 0.72f);
+
+	// 雷の芯の不透明度 (マテリアルの "Opacity" パラメータに渡す。0 = 透明、1 = 不透明)
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce|Lightning", meta=(UIMin=0, ClampMin=0, UIMax=1, ClampMax=1))
+	float MFLightningOpacity = 0.6f;
+
+	// 雷の芯の太さ (cm)
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce|Lightning", meta=(UIMin=0, ClampMin=0, UIMax=50, Units="cm"))
+	float MFLightningWidth = 4.f;
+
+	// 芯の外側にぼんやり重ねる光の太さ (cm)。0 にすると出さない
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce|Lightning", meta=(UIMin=0, ClampMin=0, UIMax=100, Units="cm"))
+	float MFLightningGlowWidth = 16.f;
+
+	// 外側の光の不透明度
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce|Lightning", meta=(UIMin=0, ClampMin=0, UIMax=1, ClampMax=1))
+	float MFLightningGlowOpacity = 0.15f;
+
+	// ギザギザの細かさ (cm)。線をこの長さごとに折る。小さいほど細かいギザギザになる
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce|Lightning", meta=(UIMin=5, ClampMin=5, UIMax=200, Units="cm"))
+	float MFLightningSegmentLength = 40.f;
+
+	// ギザギザの振れ幅 (cm)。折れ目を線からこの距離までずらす
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce|Lightning", meta=(UIMin=0, ClampMin=0, UIMax=200, Units="cm"))
+	float MFLightningJitter = 18.f;
+
+	// ギザギザの形を作り直す間隔 (秒)。小さいほど激しくバチバチする
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce|Lightning", meta=(UIMin=0.01, ClampMin=0.01, UIMax=0.5, Units="s"))
+	float MFLightningRefreshInterval = 0.05f;
+
+	// 円と直線のそれぞれに、雷を何本重ねるか
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce|Lightning", meta=(UIMin=1, ClampMin=1, UIMax=5, ClampMax=5))
+	int32 MFLightningStrands = 2;
 
 	// ===== Ability|SpeedBooster : スピードブースター [Claude] =====
 	// SpeedBoosterComponent（鉄球の BP に付ける）が毎フレーム読む。プレイ中に書き換えてもすぐ反映される

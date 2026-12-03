@@ -10,13 +10,13 @@
 #include "MyPrimaryDataAsset.h"
 #include "DrawDebugHelpers.h"
 #include "Components/PrimitiveComponent.h"
-#include "Components/StaticMeshComponent.h"
+#include "ProceduralMeshComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
-#include "Engine/StaticMesh.h"
 #include "GameFramework/Pawn.h"
 #include "Materials/MaterialInstanceDynamic.h"
-#include "UObject/ConstructorHelpers.h"
 
 UMagneticForceComponent::UMagneticForceComponent()
 {
@@ -24,12 +24,6 @@ UMagneticForceComponent::UMagneticForceComponent()
 	// 物理の計算の前に力をかける
 	PrimaryComponentTick.TickGroup = TG_PrePhysics;
 	AbilityType = EBallAbility::MagneticForce;
-
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-	if (SphereMesh.Succeeded())
-	{
-		FieldMesh = SphereMesh.Object;
-	}
 }
 
 void UMagneticForceComponent::BeginPlay()
@@ -45,32 +39,34 @@ void UMagneticForceComponent::BeginPlay()
 		SB_LOG(LogTemp, Warning, TEXT("MagneticForceComponent: TuningData が空なので MF は効きません"));
 	}
 
-	// 半透明の領域。鉄球は転がって回転するので、アタッチせずに毎フレーム位置だけ合わせる
-	FieldComponent = NewObject<UStaticMeshComponent>(GetOwner(), TEXT("MagneticField"));
-	FieldComponent->SetStaticMesh(FieldMesh);
-	FieldComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	FieldComponent->SetGenerateOverlapEvents(false);
-	FieldComponent->SetCastShadow(false);
-	FieldComponent->SetHiddenInGame(true);
-	FieldComponent->RegisterComponent();
+	// 雷の線を描くメッシュ。頂点はワールド座標で作るので、アタッチせずに原点に置いたままにする
+	LightningComponent = NewObject<UProceduralMeshComponent>(GetOwner(), TEXT("MagneticLightning"));
+	LightningComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	LightningComponent->SetGenerateOverlapEvents(false);
+	LightningComponent->SetCastShadow(false);
+	LightningComponent->RegisterComponent();
+	LightningComponent->SetWorldTransform(FTransform::Identity);
 	if (FieldMaterial)
 	{
-		FieldMID = UMaterialInstanceDynamic::Create(FieldMaterial, this);
-		FieldComponent->SetMaterial(0, FieldMID);
+		CoreMID = UMaterialInstanceDynamic::Create(FieldMaterial, this);
+		GlowMID = UMaterialInstanceDynamic::Create(FieldMaterial, this);
+		LightningComponent->SetMaterial(0, CoreMID);
+		LightningComponent->SetMaterial(1, GlowMID);
 	}
 	else
 	{
-		SB_LOG(LogTemp, Warning, TEXT("MagneticForceComponent: FieldMaterial が空です（領域が不透明の白い球になります）"));
+		SB_LOG(LogTemp, Warning, TEXT("MagneticForceComponent: Lightning Material が空です（雷が不透明の灰色になります）"));
 	}
+	Random.GenerateNewSeed();
 }
 
 void UMagneticForceComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	Held.Reset();
-	if (FieldComponent)
+	if (LightningComponent)
 	{
-		FieldComponent->DestroyComponent();
-		FieldComponent = nullptr;
+		LightningComponent->DestroyComponent();
+		LightningComponent = nullptr;
 	}
 	Super::EndPlay(EndPlayReason);
 }
@@ -99,7 +95,7 @@ void UMagneticForceComponent::TickComponent(float DeltaTime, ELevelTick TickType
 		GrabTargetsInRange(BallLocation);
 		PullTargets(Ball);
 	}
-	UpdateField(BallLocation);
+	UpdateLightning(BallLocation, DeltaTime);
 
 #if WITH_EDITOR
 	if (bShowDebug && GEngine)
@@ -132,8 +128,7 @@ void UMagneticForceComponent::GrabTargetsInRange(const FVector& BallLocation)
 		const AActor* Actor = Overlap.GetActor();
 		if (Comp == nullptr || Actor == nullptr || Actor == GetOwner()) continue;
 		if (!Actor->ActorHasTag(TuningData->MFTargetTag)) continue;
-		// 射程は「中心どうしの距離」で判定する（重なりは箱の端が入っただけでも当たるため）
-		if (FVector::Dist(Comp->GetComponentLocation(), BallLocation) > Range) continue;
+		// 射程は重なりで判定する: 対象のコリジョンが一部でも射程の球に入っていればつかむ（2026-12-03 に中心どうしの距離から変更）
 		// 固定中の鉄箱は、ここで初めて物理で動くようにする
 		if (ABallIronBox* Box = Cast<ABallIronBox>(const_cast<AActor*>(Actor)))
 		{
@@ -209,20 +204,157 @@ void UMagneticForceComponent::PullTargets(UPrimitiveComponent* Ball)
 	}
 }
 
-void UMagneticForceComponent::UpdateField(const FVector& BallLocation)
+namespace
 {
-	if (FieldComponent == nullptr) return;
+	// 雷の折れ目のずれの表の大きさ。円・直線・本数ごとに、表の違う場所を読む
+	constexpr int32 MFJitterTableSize = 4096;
+}
+
+void UMagneticForceComponent::UpdateLightning(const FVector& BallLocation, float DeltaTime)
+{
+	if (LightningComponent == nullptr) return;
 
 	const bool bShow = bIsActive && TuningData && TuningData->MFRange > 0.f;
-	FieldComponent->SetHiddenInGame(!bShow);
-	if (!bShow) return;
-
-	// エンジン標準の Sphere は直径 100cm
-	FieldComponent->SetWorldLocationAndRotation(BallLocation, FQuat::Identity);
-	FieldComponent->SetWorldScale3D(FVector(TuningData->MFRange * 2.f / 100.f));
-	if (FieldMID)
+	if (!bShow)
 	{
-		FieldMID->SetVectorParameterValue(TEXT("Color"), TuningData->MFFieldColor);
-		FieldMID->SetScalarParameterValue(TEXT("Opacity"), TuningData->MFFieldOpacity);
+		if (LightningComponent->GetNumSections() > 0)
+		{
+			LightningComponent->ClearAllMeshSections();
+		}
+		return;
+	}
+
+	// 折れ目のずれを一定間隔で作り直す（バチバチ動いて見える）
+	JitterTimer -= DeltaTime;
+	if (JitterTable.Num() != MFJitterTableSize || JitterTimer <= 0.f)
+	{
+		JitterTimer = TuningData->MFLightningRefreshInterval;
+		JitterTable.SetNumUninitialized(MFJitterTableSize);
+		for (FVector2D& J : JitterTable)
+		{
+			J = FVector2D(Random.FRandRange(-1.f, 1.f), Random.FRandRange(-1.f, 1.f));
+		}
+	}
+	auto GetJitter = [this](int32 Index) { return JitterTable[Index % MFJitterTableSize]; };
+
+	const float Range = TuningData->MFRange;
+	const float Jitter = TuningData->MFLightningJitter;
+	const float SegmentLength = FMath::Max(5.f, TuningData->MFLightningSegmentLength);
+	const int32 Strands = FMath::Clamp(TuningData->MFLightningStrands, 1, 5);
+
+	// カメラの位置（帯をカメラの方へ向けるため）
+	FVector CameraLocation = BallLocation + FVector(0.f, 0.f, 1000.f);
+	if (const APawn* Pawn = Cast<APawn>(GetOwner()))
+	{
+		if (const APlayerController* PC = Cast<APlayerController>(Pawn->GetController()))
+		{
+			if (PC->PlayerCameraManager)
+			{
+				CameraLocation = PC->PlayerCameraManager->GetCameraLocation();
+			}
+		}
+	}
+
+	// 折れ線を全て作る
+	TArray<TArray<FVector>> ClosedLines; // 円
+	TArray<TArray<FVector>> OpenLines;   // 直線
+
+	const int32 RingPoints = FMath::Clamp(FMath::CeilToInt(2.f * PI * Range / SegmentLength), 12, 1024);
+	for (int32 S = 0; S < Strands; ++S)
+	{
+		TArray<FVector>& Points = ClosedLines.AddDefaulted_GetRef();
+		Points.Reserve(RingPoints);
+		const int32 Base = S * 1031;
+		for (int32 K = 0; K < RingPoints; ++K)
+		{
+			const float Angle = 2.f * PI * K / RingPoints;
+			const FVector Radial(FMath::Cos(Angle), FMath::Sin(Angle), 0.f);
+			const FVector2D J = GetJitter(Base + K);
+			Points.Add(BallLocation + Radial * (Range + J.X * Jitter) + FVector(0.f, 0.f, J.Y * Jitter));
+		}
+	}
+
+	for (int32 T = 0; T < Held.Num(); ++T)
+	{
+		const UPrimitiveComponent* Target = Held[T].Get();
+		if (Target == nullptr) continue;
+		const FVector End = Target->GetComponentLocation();
+		const FVector Line = End - BallLocation;
+		const float Length = Line.Size();
+		if (Length < 1.f) continue;
+		const FVector Dir = Line / Length;
+		FVector Side = FVector::CrossProduct(Dir, FVector::UpVector);
+		if (!Side.Normalize()) Side = FVector::RightVector;
+		const FVector Up = FVector::CrossProduct(Side, Dir);
+		const int32 Steps = FMath::Clamp(FMath::CeilToInt(Length / SegmentLength), 2, 512);
+
+		for (int32 S = 0; S < Strands; ++S)
+		{
+			TArray<FVector>& Points = OpenLines.AddDefaulted_GetRef();
+			Points.Reserve(Steps + 1);
+			const int32 Base = 2063 + T * 97 + S * 311;
+			for (int32 K = 0; K <= Steps; ++K)
+			{
+				const float A = static_cast<float>(K) / Steps;
+				// 両端は球と対象にくっつけ、真ん中ほど大きくずらす
+				const float Envelope = FMath::Sin(PI * A);
+				const FVector2D J = GetJitter(Base + K);
+				Points.Add(BallLocation + Line * A + (Side * J.X + Up * J.Y) * Jitter * Envelope);
+			}
+		}
+	}
+
+	// 芯（セクション 0）と外側の光（セクション 1）を作る
+	auto BuildSection = [&](int32 Section, float Width, UMaterialInstanceDynamic* MID, float Opacity)
+	{
+		if (Width <= 0.f || Opacity <= 0.f)
+		{
+			LightningComponent->ClearMeshSection(Section);
+			return;
+		}
+		TArray<FVector> Vertices;
+		TArray<int32> Triangles;
+		for (const TArray<FVector>& Points : ClosedLines) AppendRibbon(Points, true, CameraLocation, Width, Vertices, Triangles);
+		for (const TArray<FVector>& Points : OpenLines) AppendRibbon(Points, false, CameraLocation, Width, Vertices, Triangles);
+		LightningComponent->CreateMeshSection_LinearColor(Section, Vertices, Triangles,
+			TArray<FVector>(), TArray<FVector2D>(), TArray<FLinearColor>(), TArray<FProcMeshTangent>(), false);
+		if (MID)
+		{
+			MID->SetVectorParameterValue(TEXT("Color"), TuningData->MFLightningColor);
+			MID->SetScalarParameterValue(TEXT("Opacity"), Opacity);
+		}
+	};
+	BuildSection(0, TuningData->MFLightningWidth, CoreMID, TuningData->MFLightningOpacity);
+	BuildSection(1, TuningData->MFLightningGlowWidth, GlowMID, TuningData->MFLightningGlowOpacity);
+}
+
+void UMagneticForceComponent::AppendRibbon(const TArray<FVector>& Points, bool bClosed, const FVector& CameraLocation, float Width,
+	TArray<FVector>& OutVertices, TArray<int32>& OutTriangles)
+{
+	const int32 Num = Points.Num();
+	if (Num < 2) return;
+
+	const int32 First = OutVertices.Num();
+	const float HalfWidth = Width * 0.5f;
+	for (int32 I = 0; I < Num; ++I)
+	{
+		const FVector& Prev = (I > 0) ? Points[I - 1] : (bClosed ? Points[Num - 1] : Points[I]);
+		const FVector& Next = (I < Num - 1) ? Points[I + 1] : (bClosed ? Points[0] : Points[I]);
+		const FVector Tangent = (Next - Prev).GetSafeNormal();
+		const FVector ToCamera = (CameraLocation - Points[I]).GetSafeNormal();
+		FVector Side = FVector::CrossProduct(Tangent, ToCamera);
+		if (!Side.Normalize()) Side = FVector::CrossProduct(Tangent, FVector::UpVector).GetSafeNormal();
+		OutVertices.Add(Points[I] - Side * HalfWidth);
+		OutVertices.Add(Points[I] + Side * HalfWidth);
+	}
+
+	const int32 Segments = bClosed ? Num : Num - 1;
+	for (int32 I = 0; I < Segments; ++I)
+	{
+		const int32 A0 = First + I * 2;
+		const int32 B0 = First + ((I + 1) % Num) * 2;
+		// 裏からも見えるように、両方の向きの三角形を入れる
+		OutTriangles.Append({ A0, B0, A0 + 1,  A0 + 1, B0, B0 + 1 });
+		OutTriangles.Append({ A0, A0 + 1, B0,  A0 + 1, B0 + 1, B0 });
 	}
 }
