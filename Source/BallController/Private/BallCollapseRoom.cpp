@@ -311,8 +311,12 @@ void ABallCollapseRoom::BuildTiles()
 				HoleTool->Reset();
 				UGeometryScriptLibrary_MeshPrimitiveFunctions::AppendSimpleExtrudePolygon(HoleTool, FGeometryScriptPrimitiveOptions(),
 					FTransform(FVector(C.X, C.Y, Bottom)), Holes[h].Poly, FloorThickness * 4.f + 200.f, 0, true, EGeometryScriptPrimitiveOriginMode::Base);
+				// [12/3 Claude] 穴で全部くり抜かれて空になるのは正常なので、空の結果を許可する
+				// （許可しないとエラーログが出て、パッケージ化のクックが失敗する）
+				FGeometryScriptMeshBooleanOptions BoolOptions;
+				BoolOptions.bAllowEmptyResult = true;
 				UGeometryScriptLibrary_MeshBooleanFunctions::ApplyMeshBoolean(Dyn, FTransform::Identity, HoleTool, FTransform::Identity,
-					EGeometryScriptBooleanOperation::Subtract, FGeometryScriptMeshBooleanOptions());
+					EGeometryScriptBooleanOperation::Subtract, BoolOptions);
 			}
 			Mesh->SetComplexAsSimpleCollisionEnabled(true, true);
 			Mesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);

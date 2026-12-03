@@ -323,9 +323,10 @@ protected:
 	TObjectPtr<UMaterialInterface> BaseMaterial;
 
 	// [12/2 Claude] 部屋の床・壁に使うマテリアル。空でなく読み込めればこちらを使い、なければ BaseMaterial（BasicShapeMaterial）を使う。
-	// 初期値は鉄球の周りを透かす /Game/Materials/M_BasicShape_Occlusion（"Color" ベクトルパラメータを持つこと）
+	// 初期値は空（[12/3 Claude] 以前の初期値 /Game/Materials/M_BasicShape_Occlusion は存在せず、パッケージ時に警告が出ていたため外した。
+	// カメラ透過を再開するときは、"Color" ベクトルパラメータを持つ透過用マテリアルをここに設定する）
 	UPROPERTY(EditAnywhere, Category="Room|Color")
-	TSoftObjectPtr<UMaterialInterface> RoomMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/Materials/M_BasicShape_Occlusion.M_BasicShape_Occlusion")));
+	TSoftObjectPtr<UMaterialInterface> RoomMaterial;
 
 	// [12/2 Claude] 床・壁の色付けに使う元マテリアル（RoomMaterial を読めればそれ、なければ BaseMaterial）
 	UMaterialInterface* GetRoomParentMaterial() const;

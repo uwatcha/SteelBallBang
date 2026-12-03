@@ -680,8 +680,12 @@ void ABallRoom::CutFloorHoles()
 		HoleToolMesh->Reset();
 		UGeometryScriptLibrary_MeshPrimitiveFunctions::AppendSimpleExtrudePolygon(HoleToolMesh, FGeometryScriptPrimitiveOptions(),
 			FTransform(FVector(C.X, C.Y, Bottom)), Poly, Height, 0, true, EGeometryScriptPrimitiveOriginMode::Base);
+		// [12/3 Claude] 穴で全部くり抜かれて空になるのは正常なので、空の結果を許可する
+		// （許可しないとエラーログが出て、パッケージ化のクックが失敗する）
+		FGeometryScriptMeshBooleanOptions BoolOptions;
+		BoolOptions.bAllowEmptyResult = true;
 		UGeometryScriptLibrary_MeshBooleanFunctions::ApplyMeshBoolean(Floor, FTransform::Identity, HoleToolMesh, FTransform::Identity,
-			EGeometryScriptBooleanOperation::Subtract, FGeometryScriptMeshBooleanOptions());
+			EGeometryScriptBooleanOperation::Subtract, BoolOptions);
 	}
 }
 

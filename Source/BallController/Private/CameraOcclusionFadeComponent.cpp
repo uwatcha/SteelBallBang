@@ -27,7 +27,7 @@ UCameraOcclusionFadeComponent::UCameraOcclusionFadeComponent()
 	// 鉄球が動いたあとの位置を書き込む
 	PrimaryComponentTick.TickGroup = TG_PostPhysics;
 
-	static ConstructorHelpers::FObjectFinder<UMaterialParameterCollection> MPC(TEXT("/Game/Materials/MPC_CameraOcclusion.MPC_CameraOcclusion"));
+	static ConstructorHelpers::FObjectFinder<UMaterialParameterCollection> MPC(TEXT("/Game/LevelPrototyping/Materials/MPC_CameraOcclusion.MPC_CameraOcclusion"));
 	if (MPC.Succeeded())
 	{
 		OcclusionCollection = MPC.Object;
