@@ -4,6 +4,7 @@
 #include "SpeedBoosterComponent.h"
 #include "BallDebug.h"
 
+#include "BallCollision.h"
 #include "BallLog.h"
 #include "MyPrimaryDataAsset.h"
 #include "SteelBallPawn.h"
@@ -36,6 +37,8 @@ void USpeedBoosterComponent::BeginPlay()
 	{
 		SB_LOG(LogTemp, Warning, TEXT("SpeedBoosterComponent: TuningData が空なので SB は効きません"));
 	}
+	// 始めは突進中でないので、レンガの壁を Block する
+	ApplyRamCollision();
 }
 
 void USpeedBoosterComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -70,7 +73,19 @@ void USpeedBoosterComponent::SetRamming(bool bNewRamming)
 {
 	if (bIsRamming == bNewRamming) return;
 	bIsRamming = bNewRamming;
+	ApplyRamCollision();
 	OnRammingChanged.Broadcast(bIsRamming);
+}
+
+void USpeedBoosterComponent::ApplyRamCollision()
+{
+	// 突進中だけレンガの壁（Object Type が Breakable）を Overlap にして、跳ね返らずに重なれるようにする（重なった壁が自分で壊れる）。
+	// Tick（物理の計算の前）で切り替えるので、そのフレームの物理から効く
+	const ASteelBallPawn* Ball = GetBall();
+	if (UPrimitiveComponent* Body = Ball ? Cast<UPrimitiveComponent>(Ball->GetRootComponent()) : nullptr)
+	{
+		Body->SetCollisionResponseToChannel(ECC_Breakable, bIsRamming ? ECR_Overlap : ECR_Block);
+	}
 }
 
 void USpeedBoosterComponent::OnAbilityCompleted()

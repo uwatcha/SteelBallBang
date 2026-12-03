@@ -3,7 +3,7 @@
 // キーを押している間、接地中なら鉄球の今の進行方向に加速し続ける（止まりかけのときはカメラの前方向）。
 // カーソルの操作（Pawn の Move）はそのまま効くが、加速のほうが強いので急には曲がれない。
 // 押している間は速度の上限を MaxSpeed × SBMaxSpeedRate に上げる（坂の部屋の下る速さの上限にも効く）。
-// 条件を満たすと「突進中」になり、レンガの壁（ABallBrickWall）を壊せる。突進の閾値は鉄球側（DataAsset）が持つ（12/2）。
+// 条件を満たすと「突進中」になり、レンガの壁（ABallBrickWall）を壊せる（突進中は鉄球の Breakable チャンネルへの反応を Overlap にしてすり抜ける。12/3）。突進の閾値は鉄球側（DataAsset）が持つ（12/2）。
 // 調整値は全て DataAsset（Ability|SpeedBooster）で設定する。取得の確認と入力は親クラス UBallAbilityComponent が行う。
 
 #pragma once
@@ -70,6 +70,8 @@ private:
 	bool bIsRamming = false;
 	FVector VelocityBeforePhysics = FVector::ZeroVector;
 	void SetRamming(bool bNewRamming);
+	// 突進中かに合わせて、鉄球の Breakable（レンガの壁）への反応を Overlap / Block に切り替える
+	void ApplyRamCollision();
 
 	ASteelBallPawn* GetBall() const;
 	// 加速する向き（水平の単位ベクトル）。進行方向、止まりかけならカメラの前方向

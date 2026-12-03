@@ -1,12 +1,12 @@
 // Author: Claude（ファイル全体を Claude が実装。README.md「実装者の記録」参照）
-// SB で突進したときだけ壊れるレンガの壁。
+// SB で突進したときだけ壊れるレンガの壁。突進中の鉄球だけがすり抜けられ、触れた瞬間に壊れる。
 
 #include "BallBrickWall.h"
 
+#include "BallCollision.h"
 #include "BallLog.h"
 #include "SpeedBoosterComponent.h"
 #include "SteelBallPawn.h"
-#include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
@@ -32,19 +32,13 @@ ABallBrickWall::ABallBrickWall()
 
 	WallMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WallMesh"));
 	WallMesh->SetupAttachment(Root);
-	WallMesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
-	// 判定をすり抜けて直接ぶつかったときも分かるように、物理の衝突イベント（Hit）を出す
+	// 全てを Block する壁。Object Type だけ Breakable にして、突進中の鉄球（Breakable を Overlap にしている）とだけ重なる
+	WallMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+	WallMesh->SetCollisionObjectType(ECC_Breakable);
+	WallMesh->SetCollisionResponseToAllChannels(ECR_Block);
+	WallMesh->SetGenerateOverlapEvents(true);
+	// 突進中なのに Block されたときも分かるように、物理の衝突イベント（Hit）を出す
 	WallMesh->SetNotifyRigidBodyCollision(true);
-
-	// 鉄球（PhysicsActor = PhysicsBody）とだけ重なりを調べる。鉄箱なども引っかかるが、鉄球かどうかは処理の中で見分ける
-	BreakTrigger = CreateDefaultSubobject<UBoxComponent>(TEXT("BreakTrigger"));
-	BreakTrigger->SetupAttachment(Root);
-	BreakTrigger->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-	BreakTrigger->SetCollisionObjectType(ECC_WorldDynamic);
-	BreakTrigger->SetCollisionResponseToAllChannels(ECR_Ignore);
-	BreakTrigger->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Overlap);
-	BreakTrigger->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
-	BreakTrigger->SetGenerateOverlapEvents(true);
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	if (CubeMesh.Succeeded())
@@ -79,8 +73,6 @@ void ABallBrickWall::ApplySize()
 	const FVector Size(WallThickness, WallWidth, WallHeight);
 	WallMesh->SetRelativeScale3D(Size / 100.f);
 	WallMesh->SetRelativeLocation(FVector(0.f, 0.f, WallHeight * 0.5f));
-	BreakTrigger->SetBoxExtent(Size * 0.5f + FVector(BreakTriggerMargin));
-	BreakTrigger->SetRelativeLocation(FVector(0.f, 0.f, WallHeight * 0.5f));
 }
 
 void ABallBrickWall::ApplyColor()
@@ -101,8 +93,7 @@ void ABallBrickWall::BeginPlay()
 	Super::BeginPlay();
 	ApplySize();
 	ApplyColor();
-	BreakTrigger->OnComponentBeginOverlap.AddDynamic(this, &ABallBrickWall::HandleTriggerOverlap);
-	BreakTrigger->OnComponentEndOverlap.AddDynamic(this, &ABallBrickWall::HandleTriggerEndOverlap);
+	WallMesh->OnComponentBeginOverlap.AddDynamic(this, &ABallBrickWall::HandleWallOverlap);
 	WallMesh->OnComponentHit.AddDynamic(this, &ABallBrickWall::HandleWallHit);
 }
 
@@ -118,7 +109,6 @@ void ABallBrickWall::BreakBy(USpeedBoosterComponent* Booster, bool bRestoreVeloc
 	// ぶつかって落ちた速さは使わず、物理の計算の前の速度を使う
 	const FVector Velocity = bRestoreVelocity ? Booster->GetVelocityBeforePhysics()
 		: (Body ? Body->GetPhysicsLinearVelocity() : FVector::ZeroVector);
-	StopWatching();
 	Break(Velocity.GetSafeNormal());
 	if (bRestoreVelocity && Body && Body->IsSimulatingPhysics())
 	{
@@ -126,28 +116,13 @@ void ABallBrickWall::BreakBy(USpeedBoosterComponent* Booster, bool bRestoreVeloc
 	}
 }
 
-void ABallBrickWall::StopWatching()
+void ABallBrickWall::HandleWallOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
+	int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
-	if (USpeedBoosterComponent* Booster = WatchedBooster.Get())
-	{
-		Booster->OnRammingChanged.RemoveDynamic(this, &ABallBrickWall::HandleRammingChanged);
-	}
-	WatchedBooster.Reset();
-}
-
-void ABallBrickWall::HandleTriggerEndOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex)
-{
-	if (WatchedBooster.IsValid() && WatchedBooster->GetOwner() == OtherActor)
-	{
-		StopWatching();
-	}
-}
-
-void ABallBrickWall::HandleRammingChanged(bool bIsRamming)
-{
-	USpeedBoosterComponent* Booster = WatchedBooster.Get();
-	if (bBroken || !bIsRamming || Booster == nullptr) return;
-	SB_LOG(LogTemp, Log, TEXT("%s: 判定の中で突進中になったので壊す"), *GetName());
+	if (bBroken) return;
+	USpeedBoosterComponent* Booster = FindBooster(OtherActor);
+	// 重なれるのは突進中の鉄球だけだが、念のため確かめる。重なっただけなので速さは落ちていない
+	if (Booster == nullptr || !Booster->IsRamming()) return;
 	BreakBy(Booster, false);
 }
 
@@ -157,29 +132,8 @@ void ABallBrickWall::HandleWallHit(UPrimitiveComponent* HitComp, AActor* OtherAc
 	USpeedBoosterComponent* Booster = FindBooster(OtherActor);
 	// Hit の時点では速さが落ちているので、このフレームのはじめに判定した「突進中」の状態で決める
 	if (Booster == nullptr || !Booster->IsRamming()) return;
-	SB_LOG(LogTemp, Log, TEXT("%s: 判定をすり抜けて直接ぶつかったので、壊して速度を戻す"), *GetName());
+	SB_LOG(LogTemp, Log, TEXT("%s: 突進中なのに Block されたので、壊して速度を戻す"), *GetName());
 	BreakBy(Booster, true);
-}
-
-void ABallBrickWall::HandleTriggerOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
-	int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
-{
-	if (bBroken) return;
-	USpeedBoosterComponent* Booster = FindBooster(OtherActor);
-	if (Booster == nullptr) return;
-	// 突進中かは鉄球側が決める（閾値は鉄球の DataAsset）。まだ壁にぶつかる前なので、速さは落ちていない
-	if (Booster->CanBreakWall())
-	{
-		BreakBy(Booster, false);
-		return;
-	}
-	// まだ突進中でないなら、判定の中にいる間に突進中になるのを待つ（イベントで知らせてもらう）
-	const UPrimitiveComponent* Body = Cast<UPrimitiveComponent>(OtherActor->GetRootComponent());
-	SB_LOG(LogTemp, Log, TEXT("%s: 突進中ではない（SB の秒数 %.2f、速さ %.0f）"), *GetName(),
-		Booster->GetActiveTime(), Body ? Body->GetComponentVelocity().Size() : 0.f);
-	StopWatching();
-	WatchedBooster = Booster;
-	Booster->OnRammingChanged.AddUniqueDynamic(this, &ABallBrickWall::HandleRammingChanged);
 }
 
 void ABallBrickWall::Break(FVector Direction)
@@ -190,7 +144,6 @@ void ABallBrickWall::Break(FVector Direction)
 	// ぶつかる前に当たり判定を消すので、鉄球は減速せずに抜ける
 	WallMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	WallMesh->SetVisibility(false);
-	BreakTrigger->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	if (Direction.IsNearlyZero())
 	{

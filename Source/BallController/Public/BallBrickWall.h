@@ -1,7 +1,8 @@
 // Author: Claude（ファイル全体を Claude が実装。README.md「実装者の記録」参照）
 // スピードブースター（SB）で突進したときだけ壊れるレンガの壁。部屋の穴（Openings）の Door 欄にも置ける。
-// 壁より一回り大きい判定（BreakTrigger）に鉄球が触れた瞬間に、鉄球の SpeedBoosterComponent::CanBreakWall() を聞き、
-// 突進中なら、ぶつかる前に壁の当たり判定を消す（鉄球は減速せずに突き抜ける）。壊れると小さい箱に分かれて飛び散り、数秒で消える。
+// 壁の Object Type は衝突チャンネル Breakable（BallCollision.h）。突進中の鉄球は Breakable を Overlap にする（SpeedBoosterComponent）ので、
+// 物理で跳ね返らずに壁に重なり、実際に触れた瞬間に壊れる（鉄球は減速せずに突き抜ける）。突進中でなければ普通の壁として Block する。
+// 壊れると小さい箱に分かれて飛び散り、数秒で消える。
 // 突進の閾値（秒数・速さ）は鉄球側の DataAsset が持つ。一度壊れたら、鉄球が復活しても壊れたまま。
 
 #pragma once
@@ -10,7 +11,6 @@
 #include "BallOpeningActor.h"
 #include "BallBrickWall.generated.h"
 
-class UBoxComponent;
 class UStaticMeshComponent;
 class UStaticMesh;
 class UMaterialInterface;
@@ -58,11 +58,6 @@ protected:
 	UPROPERTY(EditAnywhere, Category="BrickWall", meta=(ClampMin="1.0", Units="cm"))
 	float WallThickness = 50.f;
 
-	// 壊れるかを判定する範囲を、壁からどれだけ外に広げるか (cm)。
-	// 鉄球が1フレームで進む距離より大きくする（3000 cm/s・60fps なら 50cm）。小さいと判定をすり抜けて壁に先に当たる
-	UPROPERTY(EditAnywhere, Category="BrickWall", meta=(ClampMin="0.0", Units="cm"))
-	float BreakTriggerMargin = 100.f;
-
 	// ===== 壊れたとき =====
 
 	// 壊れたときに鳴らす音
@@ -99,33 +94,22 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category="BrickWall")
 	TObjectPtr<USceneComponent> Root;
 
-	// 壁の本体（当たり判定あり）
+	// 壁の本体（Object Type は Breakable。突進中の鉄球とだけ重なり、それ以外は Block）
 	UPROPERTY(VisibleAnywhere, Category="BrickWall")
 	TObjectPtr<UStaticMeshComponent> WallMesh;
 
-	// 壊れるかを判定する、一回り大きい範囲（鉄球とだけ重なる）
-	UPROPERTY(VisibleAnywhere, Category="BrickWall")
-	TObjectPtr<UBoxComponent> BreakTrigger;
-
 private:
+	// 突進中の鉄球が壁に重なったとき（＝実際に触れたとき）に壊す
 	UFUNCTION()
-	void HandleTriggerOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
+	void HandleWallOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
 		int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
 
-	UFUNCTION()
-	void HandleTriggerEndOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex);
-
-	// 判定の中にいる間に突進中になったとき（判定に入ったときはまだ突進中でなかった場合）
-	UFUNCTION()
-	void HandleRammingChanged(bool bIsRamming);
-
-	// 判定をすり抜けて壁に直接ぶつかったとき（速くて1フレームで判定を越えた場合）
+	// 念のため: 突進中なのに Block されてぶつかったとき（すり抜けの切り替えが間に合わなかった場合）
 	UFUNCTION()
 	void HandleWallHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit);
 
 	static USpeedBoosterComponent* FindBooster(AActor* Actor);
 	void BreakBy(USpeedBoosterComponent* Booster, bool bRestoreVelocity);
-	void StopWatching();
 
 	void ApplySize();
 	void ApplyColor();
@@ -142,7 +126,4 @@ private:
 	TArray<TObjectPtr<UStaticMeshComponent>> Debris;
 
 	FTimerHandle DebrisTimer;
-
-	// 判定の中にいて、まだ突進中でない鉄球の SB（突進中になるのを待つ）
-	TWeakObjectPtr<USpeedBoosterComponent> WatchedBooster;
 };
