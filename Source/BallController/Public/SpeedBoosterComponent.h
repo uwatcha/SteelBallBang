@@ -43,6 +43,9 @@ public:
 	// 物理の計算の前（このフレームのはじめ）の鉄球の速度。壁にぶつかって速さが落ちたときに、元の速さに戻すために使う
 	FVector GetVelocityBeforePhysics() const { return VelocityBeforePhysics; }
 
+	// 押し続けた秒数を 0 に戻し、突進を終わらせる（押したままなら、また 0 から数え直す）。銅鑼（ABallGong）が呼ぶ
+	void ResetActiveTime();
+
 	// 突進中になった・終わったときに1回だけ呼ばれる。効果音やエフェクトをここにつなぐ
 	UPROPERTY(BlueprintAssignable, Category="SpeedBooster")
 	FOnRammingChanged OnRammingChanged;

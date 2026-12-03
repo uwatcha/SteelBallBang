@@ -84,6 +84,12 @@ void USpeedBoosterComponent::OnAbilityCompleted()
 	SetRamming(false);
 }
 
+void USpeedBoosterComponent::ResetActiveTime()
+{
+	ActiveTime = 0.f;
+	SetRamming(false);
+}
+
 ASteelBallPawn* USpeedBoosterComponent::GetBall() const
 {
 	return Cast<ASteelBallPawn>(GetOwner());
