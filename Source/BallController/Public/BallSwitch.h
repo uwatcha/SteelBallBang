@@ -10,6 +10,8 @@
 class UBoxComponent;
 class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
+class UProceduralMeshComponent;
 
 // 押し方の種類
 UENUM(BlueprintType)
@@ -103,6 +105,62 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Switch|Color")
 	FLinearColor ColorActive = FLinearColor::Green;
 
+	// ===== 見た目（当たり判定は変わらない。Hit のときだけ、板の当たり判定も板と一緒に上がる） =====
+
+	// 台座の高さ (cm)（床から縁の上面まで）。0 なら台座なし（今までどおり床に置く）
+	UPROPERTY(EditAnywhere, Category="Switch|Look", meta=(ClampMin="0.0", Units="cm"))
+	float BaseHeight = 8.f;
+
+	// 土台の下の面の大きさ（板の大きさを 1 とした倍率）
+	UPROPERTY(EditAnywhere, Category="Switch|Look", meta=(ClampMin="0.1"))
+	float BaseBottomScale = 1.35f;
+
+	// 台座の上の面（縁の外側）の大きさ（板の大きさを 1 とした倍率）
+	UPROPERTY(EditAnywhere, Category="Switch|Look", meta=(ClampMin="0.1"))
+	float BaseTopScale = 1.25f;
+
+	// 台座の上面の凹みの深さ (cm)。板の底は凹みの底に乗る。板の厚み(4cm)より浅いと板が縁より上に出る
+	UPROPERTY(EditAnywhere, Category="Switch|Look", meta=(ClampMin="0.0", Units="cm"))
+	float RecessDepth = 6.f;
+
+	// 板と凹みの壁との間の溝の幅 (cm)（凹みの底での幅）
+	UPROPERTY(EditAnywhere, Category="Switch|Look", meta=(ClampMin="0.0", Units="cm"))
+	float GrooveWidth = 3.f;
+
+	// 凹みの壁の傾き (cm)。底から縁に向かってこの分だけ外に広がる。0 なら垂直
+	UPROPERTY(EditAnywhere, Category="Switch|Look", meta=(ClampMin="0.0", Units="cm"))
+	float RecessBevel = 2.f;
+
+	// 押されていないとき、板の上面が縁より何 cm 上に出るか
+	UPROPERTY(EditAnywhere, Category="Switch|Look", meta=(Units="cm"))
+	float ReleasedTopAboveRim = 3.f;
+
+	// 押されているとき、板の上面が縁より何 cm 上か（マイナスなら縁より下に沈む）
+	UPROPERTY(EditAnywhere, Category="Switch|Look", meta=(Units="cm"))
+	float PressedTopAboveRim = -1.f;
+
+	// エディタ上（プレイしていないとき）で押された状態の高さを確かめる
+	UPROPERTY(EditAnywhere, Category="Switch|Look")
+	bool bPreviewPressedInEditor = false;
+
+	UPROPERTY(EditAnywhere, Category="Switch|Look")
+	FLinearColor BaseColor = FLinearColor(0.2f, 0.2f, 0.22f);
+
+	// Once のスイッチが押された後、板の4辺の中央を金具で留めた見た目にする
+	UPROPERTY(EditAnywhere, Category="Switch|Look")
+	bool bShowClampsWhenLocked = true;
+
+	// 金具の大きさ (cm)。X: 辺と直角の向きの長さ（半分が板の上、半分が外にはみ出す）/ Y: 辺に沿った幅 / Z: 板の上に出る厚み
+	UPROPERTY(EditAnywhere, Category="Switch|Look", meta=(EditCondition="bShowClampsWhenLocked"))
+	FVector ClampSize = FVector(24.f, 14.f, 3.f);
+
+	UPROPERTY(EditAnywhere, Category="Switch|Look", meta=(EditCondition="bShowClampsWhenLocked"))
+	FLinearColor ClampColor = FLinearColor(0.55f, 0.55f, 0.6f);
+
+	// エディタ上（プレイしていないとき）でも金具を表示して、見た目を確かめる
+	UPROPERTY(EditAnywhere, Category="Switch|Look", meta=(EditCondition="bShowClampsWhenLocked"))
+	bool bPreviewClampsInEditor = false;
+
 	// ===== コンポーネント =====
 
 	UPROPERTY(VisibleAnywhere, Category="Switch")
@@ -115,6 +173,14 @@ protected:
 	// この箱の中に物理アクターが入ると押される（大きさはエディタで変えてよい）
 	UPROPERTY(VisibleAnywhere, Category="Switch")
 	TObjectPtr<UBoxComponent> PressArea;
+
+	// 台形の土台（見た目だけ。当たり判定なし。形は BaseHeight などから作る）
+	UPROPERTY(VisibleAnywhere, Category="Switch")
+	TObjectPtr<UProceduralMeshComponent> BaseMesh;
+
+	// 4辺の金具（見た目だけ。Once で押された後に表示）
+	UPROPERTY(VisibleAnywhere, Category="Switch")
+	TArray<TObjectPtr<UStaticMeshComponent>> ClampMeshes;
 
 private:
 	// 箱の中に、押せる物理アクターがいるか調べる
@@ -138,6 +204,12 @@ private:
 
 	void UpdateColor();
 
+	// 板の高さ・土台の形・金具の位置と色を、パラメータから作り直す
+	void BuildLook();
+
+	// 金具を出すかどうかを更新する
+	void UpdateClampVisibility();
+
 	bool bPressed = false;
 	bool bActive = false;
 
@@ -146,4 +218,14 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> PlateMaterial;
+
+	// 土台と金具の色付け用。マテリアル欄ではなく、毎回これから作る（BallDoor と同じ理由）
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> LookMaterial;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> BaseMaterialInst;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> ClampMaterialInst;
 };

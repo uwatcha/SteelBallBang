@@ -12,6 +12,7 @@
 #include "Engine/World.h"
 #include "Engine/CollisionProfile.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "ProceduralMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -43,6 +44,29 @@ ABallSwitch::ABallSwitch()
 	if (BasicMat.Succeeded())
 	{
 		PlateMesh->SetMaterial(0, BasicMat.Object);
+		LookMaterial = BasicMat.Object;
+	}
+
+	// 台形の土台（見た目だけ）
+	BaseMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("BaseMesh"));
+	BaseMesh->SetupAttachment(Root);
+	BaseMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	BaseMesh->SetGenerateOverlapEvents(false);
+
+	// 4辺の金具（見た目だけ。最初は隠す）
+	static const TCHAR* ClampNames[] = { TEXT("ClampXPlus"), TEXT("ClampXMinus"), TEXT("ClampYPlus"), TEXT("ClampYMinus") };
+	for (const TCHAR* ClampName : ClampNames)
+	{
+		UStaticMeshComponent* Clamp = CreateDefaultSubobject<UStaticMeshComponent>(ClampName);
+		Clamp->SetupAttachment(Root);
+		Clamp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Clamp->SetGenerateOverlapEvents(false);
+		Clamp->SetVisibility(false);
+		if (CubeMesh.Succeeded())
+		{
+			Clamp->SetStaticMesh(CubeMesh.Object);
+		}
+		ClampMeshes.Add(Clamp);
 	}
 
 	// 押される範囲: 板の上に高さ 60cm の箱。中身の判定は Tick で問い合わせるので、箱自体の当たり判定はなし
@@ -60,6 +84,9 @@ void ABallSwitch::BeginPlay()
 	Super::BeginPlay();
 
 	PlateMaterial = PlateMesh->CreateAndSetMaterialInstanceDynamic(0);
+
+	// パッケージ版では配置済みアクターの OnConstruction が走らないので、ここでも作る
+	BuildLook();
 
 	// グループのメンバーを集める（同じ GroupName のスイッチ）
 	GroupMembers.Reset();
@@ -100,6 +127,148 @@ void ABallSwitch::OnConstruction(const FTransform& Transform)
 		PlateMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	}
 	PlateMesh->SetNotifyRigidBodyCollision(bHit);
+
+	BuildLook();
+}
+
+void ABallSwitch::BuildLook()
+{
+	// 板の大きさ（メッシュの大きさ × スケール）
+	const UStaticMesh* PlateStatic = PlateMesh->GetStaticMesh();
+	const FVector PlateHalf = (PlateStatic ? PlateStatic->GetBounds().BoxExtent : FVector(50.f)) * PlateMesh->GetRelativeScale3D();
+
+	// 板の高さ（X, Y はそのまま）。押されていないと縁より上に出て、押されると沈む。台座なしなら床に置く
+	const float Depth = FMath::Clamp(RecessDepth, 0.f, BaseHeight);
+	const float FloorZ = BaseHeight - Depth;
+	const UWorld* LookWorld = GetWorld();
+	const bool bLookPressed = (LookWorld && LookWorld->IsGameWorld()) ? bPressed : bPreviewPressedInEditor;
+	FVector PlateLoc = PlateMesh->GetRelativeLocation();
+	PlateLoc.Z = (BaseHeight > KINDA_SMALL_NUMBER)
+		? BaseHeight + (bLookPressed ? PressedTopAboveRim : ReleasedTopAboveRim) - PlateHalf.Z
+		: PlateHalf.Z;
+	PlateMesh->SetRelativeLocation(PlateLoc);
+
+	// ----- 台座（外側は台形、上面は縁があって凹み、凹みの中に板。板と壁の間は溝） -----
+	BaseMesh->ClearAllMeshSections();
+	if (BaseHeight > KINDA_SMALL_NUMBER)
+	{
+		const FVector C(PlateLoc.X, PlateLoc.Y, 0.f);
+		// 四隅を反時計回り（上から見て）に並べた輪
+		auto MakeRing = [&C](float HalfX, float HalfY, float Z, FVector* Out)
+		{
+			Out[0] = C + FVector(-HalfX, -HalfY, Z);
+			Out[1] = C + FVector(HalfX, -HalfY, Z);
+			Out[2] = C + FVector(HalfX, HalfY, Z);
+			Out[3] = C + FVector(-HalfX, HalfY, Z);
+		};
+		const float OuterTopX = PlateHalf.X * BaseTopScale;
+		const float OuterTopY = PlateHalf.Y * BaseTopScale;
+		// 凹みの底と縁での開口部（縁の外側より少し内側に収める）
+		const float FloorX = FMath::Min(PlateHalf.X + GrooveWidth, OuterTopX - 0.5f);
+		const float FloorY = FMath::Min(PlateHalf.Y + GrooveWidth, OuterTopY - 0.5f);
+		const float OpenX = FMath::Min(FloorX + RecessBevel, OuterTopX - 0.5f);
+		const float OpenY = FMath::Min(FloorY + RecessBevel, OuterTopY - 0.5f);
+
+		FVector Bottom[4], OuterTop[4], Open[4], Floor[4];
+		MakeRing(PlateHalf.X * BaseBottomScale, PlateHalf.Y * BaseBottomScale, 0.f, Bottom);
+		MakeRing(OuterTopX, OuterTopY, BaseHeight, OuterTop);
+		MakeRing(OpenX, OpenY, BaseHeight, Open);
+		MakeRing(FloorX, FloorY, FloorZ, Floor);
+
+		TArray<FVector> Verts;
+		TArray<int32> Tris;
+		TArray<FVector> Normals;
+		TArray<FVector2D> UVs;
+		// 面の向きは (P1-P0)x(P3-P0)
+		auto AddQuad = [&](const FVector& P0, const FVector& P1, const FVector& P2, const FVector& P3)
+		{
+			const int32 First = Verts.Num();
+			const FVector N = FVector::CrossProduct(P1 - P0, P3 - P0).GetSafeNormal();
+			for (const FVector& P : { P0, P1, P2, P3 })
+			{
+				Verts.Add(P);
+				Normals.Add(N);
+				UVs.Add(FVector2D(P.X + P.Z, P.Y + P.Z) * 0.01f);
+			}
+			// 両面を張る
+			Tris.Append({ First, First + 1, First + 2, First, First + 2, First + 3 });
+			Tris.Append({ First, First + 2, First + 1, First, First + 3, First + 2 });
+		};
+		// 輪 A から輪 B へつなぐ帯
+		auto AddBand = [&](const FVector* A, const FVector* B)
+		{
+			for (int32 i = 0; i < 4; ++i)
+			{
+				const int32 j = (i + 1) % 4;
+				AddQuad(A[i], A[j], B[j], B[i]);
+			}
+		};
+		AddBand(Bottom, OuterTop);   // 外側の斜めの側面
+		AddBand(OuterTop, Open);     // 縁の上面
+		if (Depth > KINDA_SMALL_NUMBER)
+		{
+			AddBand(Open, Floor);    // 凹みの壁（内向き）
+		}
+		AddQuad(Floor[0], Floor[1], Floor[2], Floor[3]); // 凹みの底（溝の底）
+
+		BaseMesh->CreateMeshSection_LinearColor(0, Verts, Tris, Normals, UVs, TArray<FLinearColor>(), TArray<FProcMeshTangent>(), false);
+
+		if (LookMaterial && (BaseMaterialInst == nullptr || BaseMaterialInst->Parent != LookMaterial))
+		{
+			BaseMaterialInst = UMaterialInstanceDynamic::Create(LookMaterial, this);
+		}
+		if (BaseMaterialInst)
+		{
+			BaseMaterialInst->SetVectorParameterValue(SwitchColorParamName, BaseColor);
+			BaseMesh->SetMaterial(0, BaseMaterialInst);
+		}
+	}
+
+	// ----- 金具（4辺の中央。半分が板の上、半分が外。板の上面から ClampSize.Z 出て、板の厚みぶん下まで覆う） -----
+	if (LookMaterial && (ClampMaterialInst == nullptr || ClampMaterialInst->Parent != LookMaterial))
+	{
+		ClampMaterialInst = UMaterialInstanceDynamic::Create(LookMaterial, this);
+	}
+	if (ClampMaterialInst)
+	{
+		ClampMaterialInst->SetVectorParameterValue(SwitchColorParamName, ClampColor);
+	}
+
+	const float PlateTop = PlateLoc.Z + PlateHalf.Z;
+	const float ClampHeight = ClampSize.Z + PlateHalf.Z * 2.f;
+	const float ClampCenterZ = PlateTop + ClampSize.Z - ClampHeight * 0.5f;
+	const FVector Offsets[4] = { FVector(PlateHalf.X, 0.f, 0.f), FVector(-PlateHalf.X, 0.f, 0.f), FVector(0.f, PlateHalf.Y, 0.f), FVector(0.f, -PlateHalf.Y, 0.f) };
+	for (int32 i = 0; i < ClampMeshes.Num() && i < 4; ++i)
+	{
+		UStaticMeshComponent* Clamp = ClampMeshes[i];
+		if (Clamp == nullptr) continue;
+		const bool bAlongY = (i >= 2); // Y の辺の金具は 90度回す
+		Clamp->SetRelativeLocation(FVector(PlateLoc.X, PlateLoc.Y, ClampCenterZ) + Offsets[i]);
+		Clamp->SetRelativeRotation(FRotator(0.f, bAlongY ? 90.f : 0.f, 0.f));
+		// Cube は 100cm なので 1/100
+		Clamp->SetRelativeScale3D(FVector(ClampSize.X, ClampSize.Y, ClampHeight) * 0.01f);
+		if (ClampMaterialInst)
+		{
+			Clamp->SetMaterial(0, ClampMaterialInst);
+		}
+	}
+
+	UpdateClampVisibility();
+}
+
+void ABallSwitch::UpdateClampVisibility()
+{
+	const UWorld* World = GetWorld();
+	const bool bGame = World && World->IsGameWorld();
+	const bool bShow = bShowClampsWhenLocked
+		&& (bGame ? (Mode == EBallSwitchMode::Once && bPressed) : bPreviewClampsInEditor);
+	for (UStaticMeshComponent* Clamp : ClampMeshes)
+	{
+		if (Clamp)
+		{
+			Clamp->SetVisibility(bShow);
+		}
+	}
 }
 
 void ABallSwitch::HandlePlateHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit)
@@ -203,6 +372,8 @@ void ABallSwitch::ApplyGroupState(bool bGroupAllPressed)
 
 void ABallSwitch::UpdateColor()
 {
+	BuildLook(); // 板の高さと金具を、押された状態に合わせる（最後に UpdateClampVisibility も呼ぶ）
+
 	if (PlateMaterial == nullptr)
 	{
 		return;
