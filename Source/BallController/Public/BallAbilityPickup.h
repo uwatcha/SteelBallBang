@@ -7,6 +7,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "BallAbilitySubsystem.h"
+#include "BallAbilityPanelWidget.h"
 #include "BallAbilityPickup.generated.h"
 
 class USceneComponent;
@@ -70,7 +71,12 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Pickup|OnPickup")
 	TObjectPtr<USoundBase> PickupSound;
 
-	// 取得したときに画面に出す操作説明パネル（Widget Blueprint）
+	// 取得したときに出す能力説明パネル（上に能力名、左に説明文、右にデモ動画）。Title が空なら出さない。
+	// 出ている間はゲームが一時停止し、クリックかキーで閉じる
+	UPROPERTY(EditAnywhere, Category="Pickup|Panel", meta=(ShowOnlyInnerProperties))
+	FBallAbilityPanelData Panel;
+
+	// 取得したときに画面に出す、自分で作った Widget Blueprint（上の Panel とは別に出したいとき）
 	UPROPERTY(EditAnywhere, Category="Pickup|OnPickup")
 	TSubclassOf<UUserWidget> TutorialWidgetClass;
 
@@ -101,6 +107,8 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UUserWidget> TutorialWidget;
+
+	void ShowPanel(APawn* Picker);
 
 	float GetDiameter() const;
 	void PickUp(APawn* Picker);

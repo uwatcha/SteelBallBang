@@ -136,7 +136,8 @@ void ABallAbilityPickup::PickUp(APawn* Picker)
 
 	if (PickupSound)
 	{
-		UGameplayStatics::PlaySound2D(this, PickupSound);
+		// UI の音として鳴らす（パネルでゲームを一時停止しても止まらない）
+		UGameplayStatics::PlaySound2D(this, PickupSound, 1.f, 1.f, 0.f, nullptr, nullptr, true);
 	}
 
 	if (TutorialWidgetClass)
@@ -158,6 +159,21 @@ void ABallAbilityPickup::PickUp(APawn* Picker)
 		}
 	}
 
+	ShowPanel(Picker);
+
 	SB_LOG(LogTemp, Display, TEXT("%s: 能力 %s を取得"), *GetName(), *UEnum::GetValueAsString(Ability));
 	OnPickedUp(Picker);
+}
+
+void ABallAbilityPickup::ShowPanel(APawn* Picker)
+{
+	if (Panel.Title.IsEmpty()) return;
+
+	APlayerController* PC = Cast<APlayerController>(Picker->GetController());
+	UBallAbilityPanelWidget* Widget = PC ? CreateWidget<UBallAbilityPanelWidget>(PC, UBallAbilityPanelWidget::StaticClass()) : nullptr;
+	if (!Widget) return;
+
+	Widget->SetPanelData(Panel);
+	// ほかの UI（照準など）より手前に出す
+	Widget->AddToViewport(100);
 }

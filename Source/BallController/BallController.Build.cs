@@ -1,4 +1,4 @@
-// Author: UE Template（UE が自動生成。User が依存モジュールを追加。ProceduralMeshComponent と Geometry 系、Slate / SlateCore は Claude が追加）
+// Author: UE Template（UE が自動生成。User が依存モジュールを追加。ProceduralMeshComponent と Geometry 系、Slate / SlateCore / MediaAssets は Claude が追加）
 // Fill out your copyright notice in the Description page of Project Settings.
 
 using UnrealBuildTool;
@@ -11,7 +11,7 @@ public class BallController : ModuleRules
 	
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "UMG", "ProceduralMeshComponent", "GeometryCore", "GeometryFramework", "GeometryScriptingCore" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" }); // [Claude] BallCursorComponent でカーソルを描くため
+		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore", "MediaAssets" }); // [Claude] BallCursorComponent でカーソルを描くため。MediaAssets は能力説明パネルの動画（BallAbilityPanelWidget）
 
 		// Uncomment if you are using Slate UI
 		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
