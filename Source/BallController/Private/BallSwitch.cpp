@@ -275,8 +275,41 @@ void ABallSwitch::HandlePlateHit(UPrimitiveComponent* HitComp, AActor* OtherActo
 {
 	if (OtherComp == nullptr || !OtherComp->IsSimulatingPhysics() || OtherComp->GetMass() < MinMassKg) return;
 	if (OtherComp->GetPhysicsLinearVelocity().Size() < MinHitSpeed) return;
-	LastHitTime = GetWorld()->GetTimeSeconds();
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (Mode == EBallSwitchMode::Toggle || Mode == EBallSwitchMode::Reset)
+	{
+		// [Claude 12/4] 当たり続けている間は Hit が毎フレーム来るので、前の Hit から間が空いたときだけ切り替える
+		const bool bNewTouch = Now - LastHitTime > ToggleCooldown;
+		LastHitTime = Now;
+		if (bNewTouch)
+		{
+			HandleTouchBegin();
+		}
+		return;
+	}
+	LastHitTime = Now;
 	SetPressed(true);
+}
+
+// [Claude 12/4] Toggle / Reset のスイッチに物が乗った・当たった瞬間
+void ABallSwitch::HandleTouchBegin()
+{
+	if (Mode == EBallSwitchMode::Toggle)
+	{
+		SetPressed(!bPressed);
+		return;
+	}
+	if (Mode == EBallSwitchMode::Reset)
+	{
+		SB_LOG(LogTemp, Log, TEXT("%s: Puzzle %s をリセット"), *GetName(), *PuzzleName.ToString());
+		for (TActorIterator<ABallSwitch> It(GetWorld()); It; ++It)
+		{
+			if (It->Mode == EBallSwitchMode::Toggle && It->PuzzleName == PuzzleName)
+			{
+				It->SetPressed(false);
+			}
+		}
+	}
 }
 
 void ABallSwitch::SetPressed(bool bNewPressed)
@@ -295,6 +328,27 @@ void ABallSwitch::Tick(float DeltaSeconds)
 	if (Mode == EBallSwitchMode::Once && bPressed)
 	{
 		SetActorTickEnabled(false);
+		return;
+	}
+
+	if (Mode == EBallSwitchMode::Toggle || Mode == EBallSwitchMode::Reset)
+	{
+		// [Claude 12/4] Hit は HandlePlateHit で処理する。Press は乗った瞬間だけ処理する
+		if (Trigger == EBallSwitchTrigger::Press)
+		{
+			const bool bNowTouching = CheckPressedNow();
+			if (bNowTouching && !bTouching)
+			{
+				HandleTouchBegin();
+			}
+			bTouching = bNowTouching;
+			// Reset は、乗っている間だけ板を沈めて見せる
+			if (Mode == EBallSwitchMode::Reset && bPressed != bTouching)
+			{
+				bPressed = bTouching;
+				UpdateColor();
+			}
+		}
 		return;
 	}
 

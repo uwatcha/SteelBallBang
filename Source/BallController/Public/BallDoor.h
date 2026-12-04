@@ -56,6 +56,20 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Door")
 	bool bRequireAllSwitches = true;
 
+	// [Claude 12/4] 上の Switch Group Name に加えて、ほかの名前のスイッチとも連動する。
+	// Toggle のスイッチを複数の扉で共有するときは、スイッチごとに別の Group Name を付け、扉側でここに並べる
+	UPROPERTY(EditAnywhere, Category="Door")
+	TArray<FName> MoreSwitchGroupNames;
+
+	// [Claude 12/4] オン: 連動するスイッチのうち ON の数が奇数なら開く・偶数なら閉じる（Require All Switches は見ない）。
+	// Toggle のスイッチと組み合わせると、どのスイッチを押しても、この扉の開閉が入れ替わる
+	UPROPERTY(EditAnywhere, Category="Door")
+	bool bOpenWhenOddCount = false;
+
+	// [Claude 12/4] オン: 開く・閉じるの条件を逆にする（最初から開いている扉を作る）
+	UPROPERTY(EditAnywhere, Category="Door")
+	bool bStartOpen = false;
+
 	// 開くとき（下に沈むとき）の速さ (cm/秒)
 	UPROPERTY(EditAnywhere, Category="Door", meta=(ClampMin="1.0"))
 	float OpenSpeed = 300.f;

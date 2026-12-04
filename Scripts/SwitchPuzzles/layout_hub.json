@@ -1,0 +1,15 @@
+{
+  "puzzle_name": "RoomF",
+  "_説明": "中央のハブ（大部屋）の上下左右に小部屋。ゴールは四隅のどれか（小部屋の先にある）",
+  "grid": [
+    "g.g",
+    ".H.",
+    "g.g"
+  ],
+  "min_rooms": 3,
+  "max_rooms": 4,
+  "min_doors": 4,
+  "max_doors": 8,
+  "min_switches": 3,
+  "max_switches": 4
+}

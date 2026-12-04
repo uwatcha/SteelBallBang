@@ -1,0 +1,74 @@
+{
+  "puzzle_name": "Rooms",
+  "_説明": "案2: 大部屋（Hall）の中に小部屋 R1〜R3 と目的の小部屋 G。小部屋どうしの間にも扉がある",
+  "areas": [
+    "Hall",
+    "R1",
+    "R2",
+    "R3",
+    "G"
+  ],
+  "doors": [
+    {
+      "name": "D1",
+      "between": [
+        "Hall",
+        "R1"
+      ]
+    },
+    {
+      "name": "D2",
+      "between": [
+        "Hall",
+        "R2"
+      ]
+    },
+    {
+      "name": "D3",
+      "between": [
+        "Hall",
+        "R3"
+      ]
+    },
+    {
+      "name": "D4",
+      "between": [
+        "R1",
+        "R2"
+      ]
+    },
+    {
+      "name": "D5",
+      "between": [
+        "R2",
+        "R3"
+      ]
+    },
+    {
+      "name": "D6",
+      "between": [
+        "Hall",
+        "G"
+      ]
+    }
+  ],
+  "switches": [
+    {
+      "name": "S1",
+      "area": "R1"
+    },
+    {
+      "name": "S2",
+      "area": "R2"
+    },
+    {
+      "name": "S3",
+      "area": "R3"
+    }
+  ],
+  "start": "Hall",
+  "goal": "G",
+  "initial_open": [
+    "D1"
+  ]
+}

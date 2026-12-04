@@ -1,0 +1,15 @@
+{
+  "puzzle_name": "RoomF",
+  "_説明": "12/4 の図の形: 中央の大部屋の上下に小部屋が2つずつ、左にゴール。小部屋を置くか・扉・スイッチは全部試す",
+  "grid": [
+    "#..",
+    "GHH",
+    "#.."
+  ],
+  "min_rooms": 2,
+  "max_rooms": 4,
+  "min_doors": 3,
+  "max_doors": 8,
+  "min_switches": 2,
+  "max_switches": 4
+}

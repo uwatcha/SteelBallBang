@@ -65,11 +65,15 @@ void ABallDoor::BeginPlay()
 			LinkedSwitches.AddUnique(Switch);
 		}
 	}
-	if (!SwitchGroupName.IsNone())
+	// [Claude 12/4] MoreSwitchGroupNames も同じように探す
+	TArray<FName> GroupNames = MoreSwitchGroupNames;
+	GroupNames.Add(SwitchGroupName);
+	GroupNames.Remove(NAME_None);
+	if (GroupNames.Num() > 0)
 	{
 		for (TActorIterator<ABallSwitch> It(GetWorld()); It; ++It)
 		{
-			if (It->GetGroupName() == SwitchGroupName)
+			if (GroupNames.Contains(It->GetGroupName()))
 			{
 				LinkedSwitches.AddUnique(*It);
 			}
@@ -87,6 +91,13 @@ void ABallDoor::BeginPlay()
 	}
 
 	EvaluateSwitches();
+
+	// [Claude 12/4] Start Open の扉は、最初から開いた位置に置く（沈む動きを見せない）
+	if (bStartOpen && bOpenRequested)
+	{
+		CurrentOffset = ActualOpenDistance;
+		DoorMesh->SetWorldLocation(ClosedLocation - FVector::UpVector * CurrentOffset, false, nullptr, ETeleportType::TeleportPhysics);
+	}
 }
 
 void ABallDoor::FitSize(float Width, float Height, float Thickness)
@@ -141,7 +152,15 @@ void ABallDoor::EvaluateSwitches()
 		}
 	}
 
-	const bool bShouldOpen = ValidCount > 0 && (bRequireAllSwitches ? ActiveCount == ValidCount : ActiveCount > 0);
+	bool bShouldOpen = ValidCount > 0 && (bRequireAllSwitches ? ActiveCount == ValidCount : ActiveCount > 0);
+	if (bOpenWhenOddCount)
+	{
+		bShouldOpen = (ActiveCount % 2) == 1; // [Claude 12/4]
+	}
+	if (bStartOpen)
+	{
+		bShouldOpen = !bShouldOpen; // [Claude 12/4]
+	}
 	if (bShouldOpen != bOpenRequested)
 	{
 		bOpenRequested = bShouldOpen;

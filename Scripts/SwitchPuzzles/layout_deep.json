@@ -1,0 +1,17 @@
+{
+  "puzzle_name": "RoomF",
+  "_説明": "小部屋の先にさらに小部屋がある形: 大部屋の上下に2段ずつ小部屋を置ける。ゴールは左の3か所のどれか",
+  "grid": [
+    "#..",
+    "g..",
+    "gHH",
+    "g..",
+    "#.."
+  ],
+  "min_rooms": 3,
+  "max_rooms": 6,
+  "min_doors": 4,
+  "max_doors": 8,
+  "min_switches": 3,
+  "max_switches": 4
+}

@@ -1,0 +1,21 @@
+{
+  "puzzle_name": "Corridor",
+  "_説明": "案1: 扉で区切られた一本道。スイッチを通路の途中にも置き、順番が効くようにしたもの",
+  "areas": ["Front", "C1", "C2", "C3", "Goal"],
+  "doors": [
+    {"name": "D1", "between": ["Front", "C1"]},
+    {"name": "D2", "between": ["C1", "C2"]},
+    {"name": "D3", "between": ["C2", "C3"]},
+    {"name": "D4", "between": ["C3", "Goal"]}
+  ],
+  "switches": [
+    {"name": "S1", "area": "Front"},
+    {"name": "S2", "area": "Front"},
+    {"name": "S3", "area": "C1"},
+    {"name": "S4", "area": "C2"},
+    {"name": "S5", "area": "C3"}
+  ],
+  "start": "Front",
+  "goal": "Goal",
+  "initial_open": []
+}

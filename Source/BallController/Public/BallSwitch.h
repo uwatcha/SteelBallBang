@@ -19,6 +19,9 @@ enum class EBallSwitchMode : uint8
 {
 	Once UMETA(DisplayName="Once（一度押せばON のまま）"),
 	Keep UMETA(DisplayName="Keep（押している間だけON）"),
+	// [Claude 12/4] スイッチの順序の謎解き用
+	Toggle UMETA(DisplayName="Toggle（押すたびに ON/OFF が入れ替わる）"),
+	Reset UMETA(DisplayName="Reset（押すと、同じ Puzzle Name の Toggle を全部 OFF に戻す）"),
 };
 
 // 何で押されるか
@@ -83,6 +86,15 @@ protected:
 	// Hit で Keep のとき、当たってから押されたままにしておく秒数
 	UPROPERTY(EditAnywhere, Category="Switch", meta=(ClampMin="0.0", Units="s", EditCondition="Trigger == EBallSwitchTrigger::Hit && Mode == EBallSwitchMode::Keep"))
 	float HitKeepSeconds = 1.f;
+
+	// [Claude 12/4] Toggle / Reset で使う謎解きの名前。Reset を押すと、同じ名前の Toggle が全部 OFF（最初の状態）に戻る
+	UPROPERTY(EditAnywhere, Category="Switch", meta=(EditCondition="Mode == EBallSwitchMode::Toggle || Mode == EBallSwitchMode::Reset"))
+	FName PuzzleName = NAME_None;
+
+	// [Claude 12/4] Hit の Toggle で、一度切り替わってから次に切り替わるまでの最短の間隔（秒）。
+	// 当たり続けている間は切り替わらず、離れてからこの秒数たって、また当たったときに切り替わる
+	UPROPERTY(EditAnywhere, Category="Switch", meta=(ClampMin="0.0", Units="s", EditCondition="Trigger == EBallSwitchTrigger::Hit && Mode == EBallSwitchMode::Toggle"))
+	float ToggleCooldown = 0.5f;
 
 	// 同じ名前を入れたスイッチ同士が1つのグループになり、全部押されると効果が出る。
 	// None（空）なら単体のスイッチ。
@@ -212,6 +224,12 @@ private:
 
 	bool bPressed = false;
 	bool bActive = false;
+
+	// [Claude 12/4] Toggle / Reset 用: 前のフレームに物が乗っていたか（乗った瞬間だけ切り替えるため）
+	bool bTouching = false;
+
+	// [Claude 12/4] 物が乗った・当たった瞬間の処理（Toggle は切り替え、Reset は同じ謎解きの Toggle を戻す）
+	void HandleTouchBegin();
 
 	// 自分を含むグループのメンバー（単体なら自分だけ）
 	TArray<TWeakObjectPtr<ABallSwitch>> GroupMembers;
