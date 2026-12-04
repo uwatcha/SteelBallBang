@@ -64,6 +64,7 @@
 | `Public/DebugCameraZoomComponent.h` / `Private/DebugCameraZoomComponent.cpp` | Claude | ファイル全体（デバッグ用カメラズーム。PlayerController に付けるコンポーネントで、キー長押しで SpringArm を縮める/伸ばし、単押しで元の長さに戻す。速さ・最短/最長・長押し判定の秒数を調整可能。Pawn と CursorController のコードは変更なし。スレッド『デバッグ用カメラズームを追加』11/24）。画面表示を `SB_SCREEN` マクロに置き換え（スレッド『プロジェクトのリファクタ箇所を洗い出す』11/29） |
 | `Public/DebugDrawSubsystem.h` / `Private/DebugDrawSubsystem.cpp` | Claude | ファイル全体（座標軸ギズモ。スレッド『デバッグ軸を画面左下に表示』11/07、94130f7） |
 | `Scripts/ReorganizeContent.py` | Claude | ファイル全体（Content フォルダの不要アセット削除と、種類ごとのフォルダへの移動を UE エディタで行う Python スクリプト。スレッド『Contentフォルダを整理する』11/23） |
+| `Scripts/MakeControlsPanel.py` / `Content/UI/T_ControlsPanel.png` | Claude | ファイル全体（起動時に出す操作説明パネルの画像。黒背景・白線のピクトグラム風で「Use Mouse」・マウスを握る手・or・トラックパッドを触る手。ユーザーの手描きラフをもとに SVG を書いて PNG にした。文字は丸ゴシック Nunito ExtraBold、線は同じ太さで丸い端、手は指の間に隙間のない一筆書きの輪郭。スレッド『操作説明パネルの作成』12/4） |
 | `BallController.h` / `BallController.cpp` / `*.Target.cs` | UE Template | なし |
 | `BallController.Build.cs` | UE Template | 依存モジュールの `ProceduralMeshComponent`（坂の部屋の斜めの壁用）と `GeometryCore`・`GeometryFramework`・`GeometryScriptingCore`（床の穴用）を追加（スレッド『部屋Dの坂の部屋を作る』11/25。`.uproject` の `GeometryScripting` プラグインの有効化も Claude）。`EnhancedInput`・`UMG` は自分で追加。`Slate`・`SlateCore` を追加（カーソルを描くため。スレッド『マウスカーソルの実装』12/4）。`MediaAssets` を追加（能力説明パネルの動画。スレッド『能力説明パネルの作成』12/4） |
 
