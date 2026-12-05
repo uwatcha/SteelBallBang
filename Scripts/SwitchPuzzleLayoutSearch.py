@@ -253,6 +253,10 @@ def passes(r, a, n_switches):
         return False
     if a.use_all_switches and r["used_switches"] < n_switches:
         return False
+    if r["max_press_count"] > a.max_press_per_switch:
+        return False
+    if r["min_choices"] < a.min_choices:
+        return False
     return True
 
 
@@ -305,6 +309,7 @@ def solve_structure(job):
     cfg["initial_open"] = p.names_of(init)
     summary = {k: r[k] for k in ("presses", "solutions", "locked", "first_moves", "first_wrong_moves", "reachable")}
     summary["path"] = [p.switches[si] for si, _ in r["path"]]
+    summary["choices"] = r["choices"]
     return sc, cfg, summary
 
 
@@ -378,6 +383,7 @@ def describe(rank, sc, cfg, s):
     for sw in cfg["switches"]:
         out.append(f"  {sw['name']}（{sw['area']}）→ {', '.join(cfg['toggles'][sw['name']])}")
     out.append(f"  解き方の一例: {' → '.join(s['path'])}")
+    out.append(f"  各手で押せるスイッチの数（直前に押したものを除く）: {' / '.join(map(str, s['choices']))}")
     return "\n".join(out)
 
 
@@ -398,6 +404,8 @@ def main():
     ap.add_argument("--max-presses", type=int, default=99)
     ap.add_argument("--max-solutions", type=int, default=1, help="最短の押し方が何通りまでなら良いか")
     ap.add_argument("--min-locked", type=int, default=1, help="閉じ込め（大部屋に戻れない状態）の数の下限")
+    ap.add_argument("--max-press-per-switch", type=int, default=99, help="解き方の中で、同じスイッチを押してよい回数の上限（1 なら同じ部屋に戻って押し直さない）")
+    ap.add_argument("--min-choices", type=int, default=1, help="解き方の各手で、押せるスイッチの数の下限（直前に押したものを除く）")
     ap.add_argument("--use-all-switches", action="store_true", help="全部のスイッチを使わないと解けない問題だけにする")
     ap.add_argument("--max-structures", type=int, default=20000, help="構造がこれより多ければ、この数だけランダムに選ぶ")
     ap.add_argument("--samples-per-structure", type=int, default=0,

@@ -199,6 +199,17 @@ def analyze(p, toggles, initial_open, want_paths=False):
     path.reverse()
     result["path"] = path
     result["used_switches"] = len({si for si, _ in path})
+    # [12/5] 同じスイッチを何回押すか（一番多いもの）
+    result["max_press_count"] = max((sum(1 for si, _ in path if si == x) for x, _ in path), default=0)
+    # [12/5] 各手で押せるスイッチの数（直前に押したスイッチは、押し直すと戻るだけなので数えない）
+    choices = []
+    pre_reach = start_state[0]
+    prev = None
+    for si, (reach, _) in path:
+        choices.append(sum(1 for x, area in enumerate(p.switch_area) if pre_reach >> area & 1 and x != prev))
+        pre_reach, prev = reach, si
+    result["choices"] = choices
+    result["min_choices"] = min(choices, default=0)
     return result
 
 
@@ -265,6 +276,10 @@ def passes(r, a):
         return False
     if r["used_switches"] < a.min_used_switches:
         return False
+    if r["max_press_count"] > a.max_press_per_switch:
+        return False
+    if r["min_choices"] < a.min_choices:
+        return False
     return True
 
 
@@ -324,6 +339,8 @@ def main():
     ap.add_argument("--min-locked", type=int, default=1, help="閉じ込め（スタートに戻れない状態）の数の下限")
     ap.add_argument("--max-traps", type=int, default=0, help="詰みの状態の数の上限（Toggle だけなら詰みは起きない）")
     ap.add_argument("--min-used-switches", type=int, default=0, help="解くのに使うスイッチの種類の下限")
+    ap.add_argument("--max-press-per-switch", type=int, default=99, help="解き方の中で、同じスイッチを押してよい回数の上限")
+    ap.add_argument("--min-choices", type=int, default=1, help="解き方の各手で、押せるスイッチの数の下限（直前に押したものを除く）")
     ap.add_argument("--save-best", help="一番良い問題を、toggles 入りの設定として保存する JSON のパス")
     a = ap.parse_args()
 
