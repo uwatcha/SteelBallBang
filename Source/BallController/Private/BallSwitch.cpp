@@ -333,6 +333,7 @@ void ABallSwitch::SetPressed(bool bNewPressed)
 	bPressed = bNewPressed;
 	SB_LOG(LogTemp, Log, TEXT("%s pressed=%d (Group=%s)"), *GetName(), bPressed, *GroupName.ToString());
 	RefreshGroup();
+	OnPressedChanged.Broadcast(this, bPressed); // [Claude 12/4]
 }
 
 void ABallSwitch::Tick(float DeltaSeconds)
@@ -362,6 +363,7 @@ void ABallSwitch::Tick(float DeltaSeconds)
 			{
 				bPressed = bTouching;
 				UpdateColor();
+				OnPressedChanged.Broadcast(this, bPressed); // [Claude 12/4]
 			}
 		}
 		return;

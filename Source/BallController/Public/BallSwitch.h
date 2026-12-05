@@ -65,6 +65,11 @@ public:
 	UPROPERTY(BlueprintAssignable, Category="Switch")
 	FOnBallSwitchActiveChanged OnActiveChanged;
 
+	// [Claude 12/4] このスイッチ自体の「押された扱い」が切り替わったときに呼ばれる（グループの状態とは関係なし）。
+	// 扉の Switch Check を「Each Switch Pressed」にしたときに使う
+	UPROPERTY(BlueprintAssignable, Category="Switch")
+	FOnBallSwitchActiveChanged OnPressedChanged;
+
 protected:
 	virtual void BeginPlay() override;
 

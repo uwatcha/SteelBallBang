@@ -83,6 +83,7 @@ void ABallDoor::BeginPlay()
 	for (ABallSwitch* Switch : LinkedSwitches)
 	{
 		Switch->OnActiveChanged.AddDynamic(this, &ABallDoor::HandleSwitchChanged);
+		Switch->OnPressedChanged.AddDynamic(this, &ABallDoor::HandleSwitchChanged); // [Claude 12/4]
 	}
 
 	if (LinkedSwitches.Num() == 0)
@@ -145,7 +146,9 @@ void ABallDoor::EvaluateSwitches()
 		if (Switch)
 		{
 			++ValidCount;
-			if (Switch->IsActive())
+			// [Claude 12/4] Each Switch Pressed なら、グループの状態ではなくスイッチ単体を見る
+			const bool bOn = SwitchCheck == EBallDoorSwitchCheck::EachSwitchPressed ? Switch->IsPressed() : Switch->IsActive();
+			if (bOn)
 			{
 				++ActiveCount;
 			}

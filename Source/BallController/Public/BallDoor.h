@@ -13,6 +13,14 @@ class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 
+// [Claude 12/4] 扉がスイッチの何を見て開閉するか
+UENUM(BlueprintType)
+enum class EBallDoorSwitchCheck : uint8
+{
+	GroupActive UMETA(DisplayName="Group Active（グループのスイッチが全部押されたら）"),
+	EachSwitchPressed UMETA(DisplayName="Each Switch Pressed（グループに入っていても、そのスイッチ単体が押されたら）"),
+};
+
 UCLASS(PrioritizeCategories=("Door"))
 class BALLCONTROLLER_API ABallDoor : public ABallOpeningActor
 {
@@ -55,6 +63,13 @@ protected:
 	// true: 入れたスイッチが全部 ON で開く / false: どれか1つが ON で開く
 	UPROPERTY(EditAnywhere, Category="Door")
 	bool bRequireAllSwitches = true;
+
+	// [Claude 12/4] スイッチの何を見るか。
+	// Group Active: グループに入ったスイッチは、同じグループが全部押されたときだけ ON（今までどおり）
+	// Each Switch Pressed: グループに関係なく、連動するスイッチそれぞれが押されたかで判定する
+	// （グループで別の扉を開けるスイッチを、この扉では単体で使いたいとき）
+	UPROPERTY(EditAnywhere, Category="Door")
+	EBallDoorSwitchCheck SwitchCheck = EBallDoorSwitchCheck::GroupActive;
 
 	// [Claude 12/4] 上の Switch Group Name に加えて、ほかの名前のスイッチとも連動する。
 	// Toggle のスイッチを複数の扉で共有するときは、スイッチごとに別の Group Name を付け、扉側でここに並べる
