@@ -194,6 +194,9 @@ void ACursorController::Tick(float DeltaTime)
 		SB_LOG(LogTemp, Error, TEXT("SteelBallを取得できていません"));
 		return;
 	}
+	// [Claude] PlayerController は一時停止中も Tick するが、物理は進まないので AddForce がたまり、再開した瞬間に急加速する。一時停止中は動かさない
+	if (IsPaused()) return;
+
 	SteelBall->SetMaxSpeedRate(SpeedRate); // [Claude] カーソルの距離で速度の上限を変える
 	SteelBall->Move(CursorVector);
 }

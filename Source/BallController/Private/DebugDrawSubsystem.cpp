@@ -6,6 +6,15 @@
 #include "CanvasItem.h"
 #include "GameFramework/PlayerController.h"
 #include "Camera/PlayerCameraManager.h"
+#include "HAL/IConsoleManager.h"
+
+#if !UE_BUILD_SHIPPING
+// 座標軸ギズモの表示切り替え（既定はオフ）。プレイ中に ` キーでコンソールを開き
+// 「Ball.ShowAxisGizmo 1」で表示、「Ball.ShowAxisGizmo 0」で非表示。
+static TAutoConsoleVariable<int32> CVarShowAxisGizmo(
+	TEXT("Ball.ShowAxisGizmo"), 0,
+	TEXT("1: 画面左下に X/Y の座標軸ギズモを表示する。0: 表示しない（既定）"));
+#endif
 
 void UDebugDrawSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -29,6 +38,10 @@ void UDebugDrawSubsystem::DrawAxisGizmo(UCanvas* Canvas, APlayerController* PC)
 {
 #if !UE_BUILD_SHIPPING
 	// 自分のワールドのプレイヤーの描画だけ扱う（エディタビューポートなどは PC が null）
+	if (CVarShowAxisGizmo.GetValueOnGameThread() == 0)
+	{
+		return;
+	}
 	if (!Canvas || !PC || PC->GetWorld() != GetWorld() || !PC->PlayerCameraManager)
 	{
 		return;

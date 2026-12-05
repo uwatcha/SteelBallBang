@@ -184,7 +184,8 @@ void USpeedBoosterComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			AppliedAccel = TuningData->SBAcceleration * FMath::Max(0.f, CurveRate);
 			const FVector Direction = GetBoostDirection(Ball, Velocity);
 			// 加速度として加えるので、鉄球の重さに関係なく同じ加速になる
-			Body->AddForce(Direction * AppliedAccel, NAME_None, /*bAccelChange=*/true);
+			// 自力で登れない坂の上では、坂を登る向きの加速を取り除く
+			Body->AddForce(Ball->RemoveBlockedUphillForce(Direction * AppliedAccel), NAME_None, /*bAccelChange=*/true);
 		}
 	}
 

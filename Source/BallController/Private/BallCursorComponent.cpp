@@ -12,13 +12,16 @@
 #include "GameFramework/PlayerController.h"
 #include "Rendering/DrawElements.h"
 #include "UnrealClient.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Rendering/SlateRenderer.h"
+#include "Styling/AppStyle.h"
 
 // ====================== UBallCursorWidget ======================
 
-void UBallCursorWidget::SetCursorState(bool bInVisible, const FVector2D& InCursorAbs, float InAngleDeg, bool bInCircle)
+void UBallCursorWidget::SetCursorState(bool bInVisible, const FVector2D& InCursorViewport, float InAngleDeg, bool bInCircle)
 {
 	bVisibleCursor = bInVisible;
-	CursorAbs = InCursorAbs;
+	CursorViewport = InCursorViewport;
 	AngleDeg = InAngleDeg;
 	bCircle = bInCircle;
 	// 毎フレーム描き直す
@@ -28,7 +31,7 @@ void UBallCursorWidget::SetCursorState(bool bInVisible, const FVector2D& InCurso
 	}
 }
 
-void UBallCursorWidget::SetLook(UTexture2D* InArrow, UTexture2D* InCircle, const FLinearColor& InColor, float InArrowSize, float InCircleSize, const FVector2D& InArrowPivot)
+void UBallCursorWidget::SetLook(UTexture2D* InArrow, UTexture2D* InCircle, const FLinearColor& InColor, float InArrowSize, float InCircleSize, const FVector2D& InArrowPivot, const FVector2D& InArrowAnchor)
 {
 	if (ArrowBrush.GetResourceObject() != InArrow) ArrowBrush.SetResourceObject(InArrow);
 	if (CircleBrush.GetResourceObject() != InCircle) CircleBrush.SetResourceObject(InCircle);
@@ -36,6 +39,56 @@ void UBallCursorWidget::SetLook(UTexture2D* InArrow, UTexture2D* InCircle, const
 	ArrowSize = InArrowSize;
 	CircleSize = InCircleSize;
 	ArrowPivot = InArrowPivot;
+	ArrowAnchor = InArrowAnchor;
+}
+
+void UBallCursorWidget::SetShape(bool bInDrawShape, const FLinearColor& InOutlineColor, float InOutlineWidth,
+	const FVector2D& InTip, const FVector2D& InLeftWing, const FVector2D& InRightWing, int32 InCircleSegments)
+{
+	bDrawShape = bInDrawShape;
+	OutlineColor = InOutlineColor;
+	OutlineWidth = InOutlineWidth;
+	ArrowTip = InTip;
+	ArrowLeftWing = InLeftWing;
+	ArrowRightWing = InRightWing;
+	CircleSegments = FMath::Clamp(InCircleSegments, 8, 128);
+}
+
+void UBallCursorWidget::PaintFill(const FGeometry& Geometry, FSlateWindowElementList& OutDrawElements, int32 LayerId, const FLinearColor& InColor,
+	const TArray<FVector2f>& Points, const TArray<int32>& Triangles) const
+{
+	if (Points.Num() < 3 || Triangles.Num() < 3 || !FSlateApplication::IsInitialized()) return;
+
+	// 白いブラシに頂点の色を付けて、三角形で描く
+	const FSlateBrush* WhiteBrush = FAppStyle::GetBrush("WhiteBrush");
+	const FSlateResourceHandle Handle = FSlateApplication::Get().GetRenderer()->GetResourceHandle(*WhiteBrush);
+	const FSlateRenderTransform& RenderTransform = Geometry.GetAccumulatedRenderTransform();
+	const FColor VertexColor = InColor.ToFColor(true);
+
+	TArray<FSlateVertex> Verts;
+	Verts.Reserve(Points.Num());
+	for (const FVector2f& P : Points)
+	{
+		Verts.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(RenderTransform, P, FVector2f(0.f, 0.f), VertexColor));
+	}
+	TArray<SlateIndex> Indices;
+	Indices.Reserve(Triangles.Num());
+	for (const int32 Index : Triangles) Indices.Add(static_cast<SlateIndex>(Index));
+	FSlateDrawElement::MakeCustomVerts(OutDrawElements, LayerId, Handle, Verts, Indices, nullptr, 0, 0);
+}
+
+void UBallCursorWidget::PaintOutline(const FGeometry& Geometry, FSlateWindowElementList& OutDrawElements, int32 LayerId, const FLinearColor& InColor,
+	const TArray<FVector2f>& Points) const
+{
+	if (OutlineWidth <= 0.f || Points.Num() < 2) return;
+	// 辺の途中から始めて一周する（線のつなぎ目が角に来ないように）
+	TArray<FVector2f> Line;
+	Line.Reserve(Points.Num() + 2);
+	const FVector2f Start = (Points.Last() + Points[0]) * 0.5f;
+	Line.Add(Start);
+	Line.Append(Points);
+	Line.Add(Start);
+	FSlateDrawElement::MakeLines(OutDrawElements, LayerId, Geometry.ToPaintGeometry(), Line, ESlateDrawEffect::None, InColor, true, OutlineWidth);
 }
 
 int32 UBallCursorWidget::NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
@@ -44,16 +97,58 @@ int32 UBallCursorWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Al
 	const int32 MaxLayer = Super::NativePaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId, InWidgetStyle, bParentEnabled);
 	if (!bVisibleCursor) return MaxLayer;
 
+	// このウィジェットは画面全体に広がっているので、ローカル座標 = ビューポートの座標（UMG の単位）
+	const FVector2f Local = FVector2f(CursorViewport);
+
+	// ---- 形を直接描く方式 ----
+	if (bDrawShape)
+	{
+		const FLinearColor Tint = InWidgetStyle.GetColorAndOpacityTint();
+		TArray<FVector2f> Points;
+		TArray<int32> Triangles;
+		if (bCircle)
+		{
+			// 枠線が外にはみ出さないよう、線の中心を内側にずらす
+			const float Radius = FMath::Max(1.f, CircleSize * 0.5f - OutlineWidth * 0.5f);
+			for (int32 i = 0; i < CircleSegments; ++i)
+			{
+				const float A = 2.f * PI * i / CircleSegments;
+				Points.Add(Local + FVector2f(FMath::Cos(A), FMath::Sin(A)) * Radius);
+			}
+			// 外周の点で扇形に分ける（円は凸なので 0 番から順に三角形を作れる）
+			for (int32 i = 1; i + 1 < CircleSegments; ++i) Triangles.Append({0, i, i + 1});
+		}
+		else
+		{
+			// 矢印の4点（先端・左の羽・凹んだ点・右の羽）を、カーソルに合わせる点（Anchor）を中心に回してから置く
+			const FVector2f BoxSize(ArrowSize, ArrowSize);
+			const FVector2f PivotPx = FVector2f(ArrowAnchor) * BoxSize;
+			const float AngleRad = FMath::DegreesToRadians(AngleDeg);
+			const float Cos = FMath::Cos(AngleRad);
+			const float Sin = FMath::Sin(AngleRad);
+			auto Place = [&](const FVector2D& P01)
+			{
+				const FVector2f D = FVector2f(P01) * BoxSize - PivotPx; // Anchor から見た位置
+				return Local + FVector2f(D.X * Cos - D.Y * Sin, D.X * Sin + D.Y * Cos);
+			};
+			Points = {Place(ArrowTip), Place(ArrowLeftWing), Place(ArrowPivot), Place(ArrowRightWing)};
+			// 凹んだ形なので、凹んだ点で2つの三角形に分ける
+			Triangles = {0, 1, 2, 0, 2, 3};
+		}
+		PaintFill(AllottedGeometry, OutDrawElements, MaxLayer + 1, Color * Tint, Points, Triangles);
+		PaintOutline(AllottedGeometry, OutDrawElements, MaxLayer + 2, OutlineColor * Tint, Points);
+		return MaxLayer + 2;
+	}
+
 	const FSlateBrush& Brush = bCircle ? CircleBrush : ArrowBrush;
 	if (Brush.GetResourceObject() == nullptr) return MaxLayer;
 
 	const float Size = bCircle ? CircleSize : ArrowSize;
 	const FVector2f BoxSize(Size, Size);
-	const FVector2f Pivot01 = bCircle ? FVector2f(0.5f, 0.5f) : FVector2f(ArrowPivot);
+	const FVector2f Pivot01 = bCircle ? FVector2f(0.5f, 0.5f) : FVector2f(ArrowAnchor);
 	const FVector2f PivotPx = Pivot01 * BoxSize;
 
-	// 基準点がカーソル位置に来るように、画像の左上を決める
-	const FVector2f Local = FVector2f(AllottedGeometry.AbsoluteToLocal(CursorAbs));
+	// Anchor（円は中心）がカーソル位置に来るように、画像の左上を決める
 	const FVector2f TopLeft = Local - PivotPx;
 
 	const FPaintGeometry PaintGeometry = AllottedGeometry.ToPaintGeometry(BoxSize, FSlateLayoutTransform(TopLeft));
@@ -103,16 +198,18 @@ void UBallCursorComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 		CursorWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
 		CursorWidget->AddToViewport(ZOrder);
 	}
-	CursorWidget->SetLook(ArrowTexture, CircleTexture, CursorColor, ArrowSize, CircleSize, ArrowPivot);
+	CursorWidget->SetLook(ArrowTexture, CircleTexture, CursorColor, ArrowSize, CircleSize, ArrowPivot, bAlignTipToMouse ? ArrowTip : ArrowPivot);
+	CursorWidget->SetShape(bDrawShape, OutlineColor, OutlineWidth, ArrowTip, ArrowLeftWing, ArrowRightWing, CircleSegments);
+	const bool bHasLook = CursorWidget->HasLook();
 
-	if (ArrowTexture == nullptr)
+	if (!bHasLook)
 	{
-		SB_SCREEN(FColor::Red, TEXT("BallCursor: Arrow Texture が未設定です（BP_CursorController の BallCursor）"));
+		SB_SCREEN(FColor::Red, TEXT("BallCursor: Draw Shape がオフで Arrow Texture が未設定です（BP_CursorController の BallCursor）"));
 	}
 
 	// 一時停止中（操作説明パネルなど）は、いつもの OS のカーソルに戻す
 	const bool bPaused = PC->IsPaused();
-	const bool bHide = bHideSystemCursor && !bPaused && ArrowTexture != nullptr;
+	const bool bHide = bHideSystemCursor && !bPaused && bHasLook;
 	SetSystemCursorHidden(PC, bHide);
 	if (bPaused)
 	{
@@ -120,46 +217,72 @@ void UBallCursorComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 		return;
 	}
 
-	FVector2D MouseAbs = UWidgetLayoutLibrary::GetMousePositionOnPlatform();
-	FVector2D CursorAbs = MouseAbs;
-	bool bInPoint = false;
+	// ゲーム側（CursorController）と同じく、PlayerController からビューポートのピクセル座標でマウスを読む
+	float MouseX = 0.f, MouseY = 0.f;
+	const bool bGotMouse = PC->GetMousePosition(MouseX, MouseY);
+	const FVector2D MousePx(MouseX, MouseY);
+	FVector2D CursorPx = MousePx;
+	int32 SizeX = 0, SizeY = 0;
+	PC->GetViewportSize(SizeX, SizeY);
+	// ピクセル → UMG の単位（DPI の倍率で割る）
+	const float ViewportScale = FMath::Max(UWidgetLayoutLibrary::GetViewportScale(this), UE_KINDA_SMALL_NUMBER);
 
+	// ゲームの画面（ビューポート）の上にカーソルがあり、画面にフォーカスがあるか
+	const ULocalPlayer* LocalPlayer = PC->GetLocalPlayer();
+	const FViewport* Viewport = (LocalPlayer && LocalPlayer->ViewportClient) ? LocalPlayer->ViewportClient->Viewport : nullptr;
+	const bool bMouseOnViewport = bGotMouse && Viewport != nullptr && Viewport->HasFocus()
+		&& MousePx.X >= 0.0 && MousePx.Y >= 0.0 && MousePx.X < SizeX && MousePx.Y < SizeY;
+	// 画面の外（閉じるボタンなど）では OS のカーソルを出し、ゲームのカーソルは消す。円に戻すこともしない
+	if (bShowSystemCursorOutsideViewport && !bMouseOnViewport)
+	{
+		SetSystemCursorHidden(PC, false);
+		CursorWidget->SetCursorState(false, MousePx / ViewportScale, LastAngleDeg, false);
+		return;
+	}
+
+	bool bInPoint = false;
 	UReticleWidget* ReticleWidget = FindReticle();
 	const UWidget* Circle = ReticleWidget != nullptr ? ReticleWidget->GetWidgetFromName(ReticleCircleWidgetName) : nullptr;
+	// レティクルの中心は、CursorController と同じく画面の中央
+	const FVector2D CenterPx(SizeX * 0.5, SizeY * 0.5);
+	const FVector2D Offset = MousePx - CenterPx;
+	const double Distance = Offset.Size();
+
+	// 向き: レティクルの中心 → カーソル。矢印は上向きに描くので +90 度
+	if (Distance > MinDistanceForAngle * ViewportScale)
+	{
+		LastAngleDeg = FMath::RadiansToDegrees(FMath::Atan2(Offset.Y, Offset.X)) + 90.f + ArrowAngleOffset;
+	}
+
 	if (Circle != nullptr && Circle->GetCachedGeometry().GetLocalSize().X > UE_KINDA_SMALL_NUMBER)
 	{
 		bInPoint = ReticleWidget->IsCursorInPoint();
 
-		// 外周円の中心と半径を、カーソルと同じデスクトップ座標で求める
+		// 外周円の半径（ピクセル）。円ウィジェットの中心と右端を、マウスと同じビューポートのピクセル座標に直して測る
 		const FGeometry& Geometry = Circle->GetCachedGeometry();
 		const FVector2D LocalSize = Geometry.GetLocalSize();
-		const FVector2D CenterAbs = Geometry.LocalToAbsolute(LocalSize * 0.5);
-		const FVector2D EdgeAbs = Geometry.LocalToAbsolute(LocalSize * 0.5 + FVector2D(LocalSize.X * 0.5, 0.0));
-		const double RadiusAbs = FVector2D::Distance(CenterAbs, EdgeAbs) * ClampRadiusScale;
+		FVector2D CirclePx, EdgePx, UnusedVp;
+		USlateBlueprintLibrary::LocalToViewport(this, Geometry, LocalSize * 0.5, CirclePx, UnusedVp);
+		USlateBlueprintLibrary::LocalToViewport(this, Geometry, FVector2D(LocalSize.X, LocalSize.Y * 0.5), EdgePx, UnusedVp);
+		const double RadiusPx = FVector2D::Distance(CirclePx, EdgePx) * ClampRadiusScale;
 
-		const FVector2D Offset = MouseAbs - CenterAbs;
-		const double Distance = Offset.Size();
-
-		// 向き: レティクルの中心 → カーソル。画像は上向きなので +90 度
-		if (Distance > MinDistanceForAngle)
+		// 凹んだ点（基準点）を外周円の内側に収める。
+		// 先端をカーソルに合わせるときは、凹んだ点はカーソルから「先端→凹んだ点の長さ」だけ中心側にある
+		const double TipToPivotPx = bAlignTipToMouse ? FVector2D::Distance(ArrowTip, ArrowPivot) * ArrowSize * ViewportScale : 0.0;
+		if (bClampToCircle && Distance - TipToPivotPx > RadiusPx && Distance > UE_KINDA_SMALL_NUMBER)
 		{
-			LastAngleDeg = FMath::RadiansToDegrees(FMath::Atan2(Offset.Y, Offset.X)) + 90.f + ArrowAngleOffset;
+			CursorPx = CenterPx + Offset / Distance * (RadiusPx + TipToPivotPx);
+			// OS のカーソルも戻す
+			if (bWarpMouseToCircle)
+			{
+				PC->SetMouseLocation(FMath::RoundToInt(CursorPx.X), FMath::RoundToInt(CursorPx.Y));
+			}
 		}
 
-		// 基準点を外周円の内側に収める
-		if (bClampToCircle && Distance > RadiusAbs && Distance > UE_KINDA_SMALL_NUMBER)
+		if (bShowCursorDebug)
 		{
-			CursorAbs = CenterAbs + Offset / Distance * RadiusAbs;
-
-			// OS のカーソルも円の上に戻す（ゲームの画面にフォーカスがあるときだけ）
-			const ULocalPlayer* LocalPlayer = PC->GetLocalPlayer();
-			const FViewport* Viewport = (LocalPlayer && LocalPlayer->ViewportClient) ? LocalPlayer->ViewportClient->Viewport : nullptr;
-			if (bWarpMouseToCircle && Viewport != nullptr && Viewport->HasFocus())
-			{
-				FVector2D PixelPos, ViewportPos;
-				USlateBlueprintLibrary::AbsoluteToViewport(this, CursorAbs, PixelPos, ViewportPos);
-				PC->SetMouseLocation(FMath::RoundToInt(PixelPos.X), FMath::RoundToInt(PixelPos.Y));
-			}
+			SB_SCREEN(FColor::Orange, FString::Printf(TEXT("BallCursor: Mouse(px) %s  ScreenCenter(px) %s  CircleCenter(px) %s  Radius(px) %.0f  Scale %.2f"),
+				*MousePx.ToString(), *CenterPx.ToString(), *CirclePx.ToString(), RadiusPx, ViewportScale));
 		}
 	}
 	else
@@ -167,7 +290,7 @@ void UBallCursorComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 		SB_SCREEN(FColor::Red, FString::Printf(TEXT("BallCursor: WBP_Reticle に「%s」が見つからないため、円に収めていません"), *ReticleCircleWidgetName.ToString()));
 	}
 
-	CursorWidget->SetCursorState(ArrowTexture != nullptr, CursorAbs, LastAngleDeg, bInPoint);
+	CursorWidget->SetCursorState(bHasLook, CursorPx / ViewportScale, LastAngleDeg, bInPoint);
 }
 
 void UBallCursorComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)

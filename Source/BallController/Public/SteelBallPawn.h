@@ -44,6 +44,11 @@ private:
 	
 	// [Claude] 能力などが速度の上限にかける倍率。かけた側の名前ごとに覚え、全部を掛け合わせる（SetSpeedCapMultiplier）
 	TMap<FName, float> SpeedCapMultipliers;
+	// [Claude] BlockUphillForce で受け取った坂を登る向きと、受け取った時刻
+	FVector BlockedUphillDir = FVector::ZeroVector;
+	float BlockedUphillTime = -1000.f;
+	bool bBlockedUp = false;
+	bool bBlockedDown = false;
 	
 	// 調整値をまとめたDataAsset (ForceVectorScale, UseAcceleration, Mass など)
 	// パラメータは全てDataAssetで調整し、ApplyTuningData() で下のフィールドにコピーされる
@@ -78,9 +83,12 @@ private:
 	// 中心点にある時に使うDampingの種類
 	UPROPERTY(VisibleAnywhere, Category="Parameter|FromTuningData")
 	ESteelBallDampType DampType = ESteelBallDampType::Angular;
-	// [Claude] 接地判定で半径より先に余分に見る距離(cm)。DataAsset の GroundCheckMargin
+	// [Claude] 接地判定で、鉄球の表面と床のすき間がこの距離以内なら接地(cm)。DataAsset の GroundCheckMargin
 	UPROPERTY(VisibleAnywhere, Category="Parameter|FromTuningData")
 	float GroundCheckMargin = 5.f;
+	// [Claude] 接地とみなす床の最大の傾き(度)。DataAsset の MaxGroundAngle
+	UPROPERTY(VisibleAnywhere, Category="Parameter|FromTuningData")
+	float MaxGroundAngle = 60.f;
 	// [Claude] 鉄球にかかる重力加速度 (cm/s²)。DataAsset の GravityZ
 	UPROPERTY(VisibleAnywhere, Category="Parameter|FromTuningData")
 	float GravityZ = -980.f;
@@ -168,6 +176,12 @@ public:
 	/// 坂の部屋が、鉄球が坂の上にいる間に毎フレーム呼ぶ。DownhillDir = 坂を下る向き（坂の面に沿った単位ベクトル）。
 	/// bLimit なら下る速さを MaxDownhillSpeed × GetSpeedCapMultiplier() までに、bNoReverse なら登る向きの速さを 0 にする
 	void ApplySlopeSpeedLimit(const FVector& DownhillDir, bool bLimit, float MaxDownhillSpeed, bool bNoReverse);
+
+	/// [Claude] 坂の部屋（自力で登れない・下れない設定）が、鉄球が坂の上にいる間に毎フレーム呼ぶ。UphillDir = 坂を登る向き（坂の面に沿った単位ベクトル）。
+	/// bBlockUp なら登る向き、bBlockDown なら下る向きの力を消す
+	void BlockUphillForce(const FVector& UphillDir, bool bBlockUp = true, bool bBlockDown = false);
+	/// [Claude] BlockUphillForce が効いている間は、力のうち消す向きの成分を取り除いて返す（操作の力・スピードブースターの力に使う）
+	FVector RemoveBlockedUphillForce(const FVector& Force) const;
 	
 	// [Claude] 死ぬ。カメラをその場に残し、鉄球は操作できないまま落ち続ける（消すのはリスポーンのとき）
 	void Die();
@@ -175,7 +189,9 @@ public:
 	// [Claude] 死んでいるか
 	bool IsDead() const { return bIsDead; }
 	
-	// [Claude] 接地判定。鉄球の中心から真下に「半径 + GroundCheckMargin」だけ線を飛ばし、何かに当たれば接地中とみなす
+	// [Claude] 接地判定。鉄球より少し小さい球を真下に動かして床を探し（Sphere Trace）、
+	// 当たった面の傾きが MaxGroundAngle 以下で、鉄球の表面と面のすき間が GroundCheckMargin 以内なら接地中とみなす
+	// （12/4 線の判定から変更。急な坂でも接地になるように）
 	// （12/2 スピードブースターから使うため public に移動）
 	bool IsGrounded() const;
 	

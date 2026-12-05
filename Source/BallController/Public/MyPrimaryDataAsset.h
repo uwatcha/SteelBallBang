@@ -91,12 +91,16 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="SteelBall|Movement")
 	bool UseAcceleration = false;
 	
-	// [Claude] 接地判定で、鉄球の中心から真下に「半径 + この距離」まで床を探す (cm)
+	// [Claude] 接地判定で、鉄球の表面と床のすき間がこの距離以内なら「接地中」とみなす (cm)
+	// すき間は床の面に垂直な方向で測るので、平らな床でも坂でも同じ感覚になる (12/4 から)
 	// 大きくすると、崖から少し踏み外した時や小さく跳ねた時も「接地中」のままになり、操作が効く
-	// 坂の上では真下の床が半径より遠くなるので、坂の角度 θ に対して 半径 × (1 / cos θ - 1) より大きくする
-	// (直径 100cm の鉄球なら 30度で 8cm 以上、45度で 21cm 以上)
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="SteelBall|Movement", meta=(UIMin=0, ClampMin=0, UIMax=500, ClampMax=500, Units="cm"))
 	float GroundCheckMargin = 5.f;
+	
+	// [Claude] 接地とみなす床の最大の傾き (度)。これより急な面 (壁など) に触れていても接地にはならない
+	// CharacterMovement の Walkable Floor Angle と同じ考え方
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="SteelBall|Movement", meta=(UIMin=0, ClampMin=0, UIMax=85, ClampMax=85, Units="Degrees"))
+	float MaxGroundAngle = 60.f;
 	
 	// ===== SteelBall|Size : 鉄球の大きさ [Claude] =====
 	

@@ -193,7 +193,7 @@ void ABallSlopeRoom::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	if (!bLimitDownhillSpeed && !bNoReverse)
+	if (!bLimitDownhillSpeed && !bNoReverse && !bNoSelfClimb && !bNoSelfDescend)
 	{
 		return;
 	}
@@ -235,4 +235,10 @@ void ABallSlopeRoom::ControlBallOnSlope(ASteelBallPawn* Ball) const
 
 	// 速さの計算は鉄球に任せる（能力の倍率などを鉄球が一か所で掛ける）
 	Ball->ApplySlopeSpeedLimit(Downhill, bLimitDownhillSpeed, MaxDownhillSpeed, bNoReverse);
+
+	// 自力で登れない坂：操作の力から登る向きの分を消してもらう
+	if (bNoSelfClimb || bNoSelfDescend)
+	{
+		Ball->BlockUphillForce(-Downhill, bNoSelfClimb, bNoSelfDescend);
+	}
 }

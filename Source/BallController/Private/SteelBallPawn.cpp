@@ -61,7 +61,7 @@ void ASteelBallPawn::OnConstruction(const FTransform& Transform)
 	ApplyTuningData();
 }
 
-// [Claude] ここから ApplySlopeSpeedLimit() まで Claude が実装（2026-11-29）
+// [Claude] ここから「ここまで」まで Claude が実装（2026-11-29、BlockUphillForce / RemoveBlockedUphillForce は 12/5）
 void ASteelBallPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
@@ -118,6 +118,29 @@ void ASteelBallPawn::ApplySlopeSpeedLimit(const FVector& DownhillDir, bool bLimi
 		SphereMesh->SetPhysicsLinearVelocity(Velocity);
 	}
 }
+
+void ASteelBallPawn::BlockUphillForce(const FVector& UphillDir, bool bBlockUp, bool bBlockDown)
+{
+	BlockedUphillDir = UphillDir.GetSafeNormal();
+	bBlockedUp = bBlockUp;
+	bBlockedDown = bBlockDown;
+	BlockedUphillTime = GetWorld()->GetTimeSeconds();
+}
+
+FVector ASteelBallPawn::RemoveBlockedUphillForce(const FVector& Force) const
+{
+	// 坂の部屋が最近（0.1 秒以内に）呼んでいなければ、坂の上にはいない
+	if (GetWorld()->GetTimeSeconds() - BlockedUphillTime > 0.1f || BlockedUphillDir.IsNearlyZero())
+	{
+		return Force;
+	}
+	const float Along = FVector::DotProduct(Force, BlockedUphillDir);
+	if ((Along > 0.f && bBlockedUp) || (Along < 0.f && bBlockedDown))
+	{
+		return Force - BlockedUphillDir * Along;
+	}
+	return Force;
+}
 // [Claude] ここまで
 
 void ASteelBallPawn::ApplyTuningData()
@@ -132,6 +155,7 @@ void ASteelBallPawn::ApplyTuningData()
 	AngularDamping = TuningData->AngularDamping;
 	DampType = TuningData->DampType;
 	GroundCheckMargin = TuningData->GroundCheckMargin; // [Claude]
+	MaxGroundAngle = TuningData->MaxGroundAngle; // [Claude]
 	GravityZ = TuningData->GravityZ; // [Claude]
 	DeathCameraTurnSpeed = TuningData->DeathCameraTurnSpeed; // [Claude]
 	RespawnDelay = TuningData->RespawnDelay; // [Claude]
@@ -271,6 +295,8 @@ void ASteelBallPawn::Move(const FVector2D& InputVector) const
 		const FVector2D CutVector = RemoveAccelerationAtMaxSpeed(WorldInputVector);
 	
 		ForceVector = (ForwardDirection * CutVector.X) + (RightDirection * CutVector.Y);
+		// [Claude] 自力で登れない坂の上では、坂を登る向きの力を取り除く
+		ForceVector = RemoveBlockedUphillForce(ForceVector);
 	}
 	else
 	{
@@ -292,14 +318,39 @@ bool ASteelBallPawn::IsGrounded() const
 	if (SphereMesh == nullptr) return false;
 	
 	// Bounds は拡大縮小後の大きさなので、DataAsset で直径を変えても半径が追従する
-	const FVector Start = SphereMesh->Bounds.Origin;
+	const FVector Center = SphereMesh->Bounds.Origin;
 	const float Radius = SphereMesh->Bounds.SphereRadius;
-	const FVector End = Start - FVector(0.f, 0.f, Radius + GroundCheckMargin);
+	
+	// 鉄球より少しだけ小さい球で探す（始めから床や壁にめり込んだ状態にならないように）
+	const float Shrink = FMath::Min(2.f, Radius * 0.1f);
+	const float ProbeRadius = Radius - Shrink;
+	
+	// 一番急な坂 (MaxGroundAngle) でも、すき間 GroundCheckMargin の床まで届く距離だけ真下に動かす
+	// （坂では真下に d 動かすと、面に垂直な方向には d × cosθ しか近づかないため）
+	const float CosMaxAngle = FMath::Cos(FMath::DegreesToRadians(MaxGroundAngle));
+	const float SweepDistance = (Shrink + GroundCheckMargin) / FMath::Max(CosMaxAngle, 0.1f);
+	const FVector End = Center - FVector(0.f, 0.f, SweepDistance);
 	
 	// 自分自身の当たり判定には当たらないようにする
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(SteelBallGroundCheck), false, this);
 	FHitResult Hit;
-	return GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
+	const bool bHit = GetWorld()->SweepSingleByChannel(Hit, Center, End, FQuat::Identity, ECC_Visibility,
+		FCollisionShape::MakeSphere(ProbeRadius), Params);
+	if (!bHit) return false;
+	
+	// 始めからめり込んでいた時は、押し戻される向きが上向きなら接地とみなす
+	if (Hit.bStartPenetrating)
+	{
+		return Hit.Normal.Z >= CosMaxAngle;
+	}
+	
+	// 当たった面が急すぎる (壁など) なら接地ではない
+	if (Hit.ImpactNormal.Z < CosMaxAngle) return false;
+	
+	// 鉄球の表面と、当たった面のすき間を、面に垂直な方向で測る
+	// 平らな床では今までの「真下の線」と同じ結果になり、坂でも同じ感覚になる
+	const float Gap = FVector::DotProduct(Center - Hit.ImpactPoint, Hit.ImpactNormal) - Radius;
+	return Gap <= GroundCheckMargin;
 }
 
 // [Claude] ApplyGravity() は Claude が実装

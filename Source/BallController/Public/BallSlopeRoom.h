@@ -55,6 +55,15 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Room|Slope|Ball")
 	bool bNoReverse = true;
 
+	// オンなら、鉄球が坂の上にいる間、操作とスピードブースターの力のうち坂を登る向きの分を消す（自力では登れない）。
+	// バンパーなどで勢いをつければ登れる。登らせたいときは No Reverse をオフにする（オンだと登る速さも消える）
+	UPROPERTY(EditAnywhere, Category="Room|Slope|Ball")
+	bool bNoSelfClimb = false;
+
+	// オンなら、鉄球が坂の上にいる間、操作とスピードブースターの力のうち坂を下る向きの分も消す（重力や勢いでは下る）
+	UPROPERTY(EditAnywhere, Category="Room|Slope|Ball")
+	bool bNoSelfDescend = false;
+
 	// 終点（+X 側の壁の中心線上、床の上面）の、始点から見た位置 (cm)。次の部屋を置くときの目安。表示だけ
 	UPROPERTY(VisibleAnywhere, Category="Room|Slope")
 	FVector EndPoint = FVector::ZeroVector;

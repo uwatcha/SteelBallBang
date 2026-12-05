@@ -1,5 +1,5 @@
 // Author: Claude（ファイル全体を Claude が実装。README.md「実装者の記録」参照）
-// 能力を取ったときに出す説明パネル。
+// 能力を取ったときに出すパネル。
 
 #include "BallAbilityPanelWidget.h"
 
@@ -12,6 +12,7 @@
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "Components/WidgetSwitcher.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
@@ -26,6 +27,7 @@ FBallAbilityPanelData::FBallAbilityPanelData()
 	TitleFont = FCoreStyle::GetDefaultFontStyle("Bold", 56);
 	BodyFont = FCoreStyle::GetDefaultFontStyle("Regular", 28);
 	HintFont = FCoreStyle::GetDefaultFontStyle("Regular", 20);
+	AcquiredFont = FCoreStyle::GetDefaultFontStyle("Bold", 48);
 }
 
 TSharedRef<SWidget> UBallAbilityPanelWidget::RebuildWidget()
@@ -38,26 +40,77 @@ TSharedRef<SWidget> UBallAbilityPanelWidget::RebuildWidget()
 	return Super::RebuildWidget();
 }
 
+UTextBlock* UBallAbilityPanelWidget::MakeText(const FName& Name, const FText& Text, const FSlateFontInfo& Font, const FLinearColor& Color)
+{
+	UTextBlock* TextBlock = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), Name);
+	TextBlock->SetText(Text);
+	TextBlock->SetFont(Font);
+	TextBlock->SetColorAndOpacity(FSlateColor(Color));
+	return TextBlock;
+}
+
 void UBallAbilityPanelWidget::BuildLayout()
 {
-	const FSlateColor TextColor(Data.TextColor);
+	// 画面全体: 外側を暗くする。中央にパネル
+	ScreenBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("ScreenDim"));
+	ScreenBorder->SetBrushColor(Data.ScreenDimColor);
+	ScreenBorder->SetPadding(FMargin(0.f));
+	WidgetTree->RootWidget = ScreenBorder;
 
-	// 全画面の背景
-	UBorder* Background = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Background"));
-	Background->SetBrushColor(Data.BackgroundColor);
-	Background->SetPadding(FMargin(100.f, 60.f));
-	Background->SetHorizontalAlignment(HAlign_Fill);
-	Background->SetVerticalAlignment(VAlign_Center);
-	WidgetTree->RootWidget = Background;
+	PanelBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("PanelBox"));
+	ScreenBorder->SetContent(PanelBox);
 
-	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("Column"));
-	Background->SetContent(Column);
+	UBorder* PanelBackground = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("PanelBackground"));
+	PanelBackground->SetBrushColor(Data.BackgroundColor);
+	PanelBackground->SetPadding(Data.PanelPadding);
+	PanelBackground->SetHorizontalAlignment(HAlign_Fill);
+	PanelBackground->SetVerticalAlignment(VAlign_Center);
+	PanelBox->SetContent(PanelBackground);
+
+	// 0 = 「入手した」、1 = 説明
+	Pages = WidgetTree->ConstructWidget<UWidgetSwitcher>(UWidgetSwitcher::StaticClass(), TEXT("Pages"));
+	PanelBackground->SetContent(Pages);
+	Pages->AddChild(BuildAcquiredPage());
+	Pages->AddChild(BuildDetailPage());
+}
+
+UWidget* UBallAbilityPanelWidget::BuildAcquiredPage()
+{
+	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("AcquiredColumn"));
+
+	// 「能力名 + を入手した」。スペースを入れるかは選べる
+	FString Line = Data.Title.ToString();
+	if (Data.bAcquiredInsertSpace)
+	{
+		Line += TEXT(" ");
+	}
+	Line += Data.AcquiredSuffix.ToString();
+
+	UTextBlock* AcquiredText = MakeText(TEXT("AcquiredText"), FText::FromString(Line), Data.AcquiredFont, Data.TextColor);
+	AcquiredText->SetJustification(ETextJustify::Center);
+	AcquiredText->SetAutoWrapText(true);
+	if (UVerticalBoxSlot* S = Column->AddChildToVerticalBox(AcquiredText))
+	{
+		S->SetHorizontalAlignment(HAlign_Center);
+	}
+
+	// 秒数がたつまで隠しておく（場所は取っておき、出たときに文がずれないようにする）
+	AcquiredHintText = MakeText(TEXT("AcquiredHintText"), Data.Hint, Data.HintFont, Data.TextColor * FLinearColor(1.f, 1.f, 1.f, 0.6f));
+	AcquiredHintText->SetVisibility(ESlateVisibility::Hidden);
+	if (UVerticalBoxSlot* S = Column->AddChildToVerticalBox(AcquiredHintText))
+	{
+		S->SetHorizontalAlignment(HAlign_Center);
+		S->SetPadding(FMargin(0.f, 40.f, 0.f, 0.f));
+	}
+	return Column;
+}
+
+UWidget* UBallAbilityPanelWidget::BuildDetailPage()
+{
+	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("DetailColumn"));
 
 	// 上: 能力名
-	UTextBlock* TitleText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("TitleText"));
-	TitleText->SetText(Data.Title);
-	TitleText->SetFont(Data.TitleFont);
-	TitleText->SetColorAndOpacity(TextColor);
+	UTextBlock* TitleText = MakeText(TEXT("TitleText"), Data.Title, Data.TitleFont, Data.TextColor);
 	TitleText->SetJustification(ETextJustify::Center);
 	if (UVerticalBoxSlot* S = Column->AddChildToVerticalBox(TitleText))
 	{
@@ -72,10 +125,7 @@ void UBallAbilityPanelWidget::BuildLayout()
 		S->SetHorizontalAlignment(HAlign_Fill);
 	}
 
-	UTextBlock* BodyText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("BodyText"));
-	BodyText->SetText(Data.Description);
-	BodyText->SetFont(Data.BodyFont);
-	BodyText->SetColorAndOpacity(TextColor);
+	UTextBlock* BodyText = MakeText(TEXT("BodyText"), Data.Description, Data.BodyFont, Data.TextColor);
 	BodyText->SetAutoWrapText(true);
 	if (UHorizontalBoxSlot* S = Row->AddChildToHorizontalBox(BodyText))
 	{
@@ -99,20 +149,44 @@ void UBallAbilityPanelWidget::BuildLayout()
 	}
 
 	// 下: 閉じ方の案内
-	UTextBlock* HintText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("HintText"));
-	HintText->SetText(Data.Hint);
-	HintText->SetFont(Data.HintFont);
-	HintText->SetColorAndOpacity(FSlateColor(Data.TextColor * FLinearColor(1.f, 1.f, 1.f, 0.6f)));
+	UTextBlock* HintText = MakeText(TEXT("HintText"), Data.Hint, Data.HintFont, Data.TextColor * FLinearColor(1.f, 1.f, 1.f, 0.6f));
 	if (UVerticalBoxSlot* S = Column->AddChildToVerticalBox(HintText))
 	{
 		S->SetHorizontalAlignment(HAlign_Center);
 		S->SetPadding(FMargin(0.f, 50.f, 0.f, 0.f));
 	}
+	return Column;
+}
+
+void UBallAbilityPanelWidget::ApplyPageSize(const FVector2D& Size)
+{
+	// 0 以下の向きは画面いっぱいに広げる
+	if (Size.X > 0.0)
+	{
+		PanelBox->SetWidthOverride(Size.X);
+		ScreenBorder->SetHorizontalAlignment(HAlign_Center);
+	}
+	else
+	{
+		PanelBox->ClearWidthOverride();
+		ScreenBorder->SetHorizontalAlignment(HAlign_Fill);
+	}
+
+	if (Size.Y > 0.0)
+	{
+		PanelBox->SetHeightOverride(Size.Y);
+		ScreenBorder->SetVerticalAlignment(VAlign_Center);
+	}
+	else
+	{
+		PanelBox->ClearHeightOverride();
+		ScreenBorder->SetVerticalAlignment(VAlign_Fill);
+	}
 }
 
 void UBallAbilityPanelWidget::StartVideo()
 {
-	if (!Data.DemoVideo || !DemoImage) return;
+	if (!Data.DemoVideo || !DemoImage || DemoPlayer) return;
 
 	// Media Player と Media Texture はここで作るので、アセットは File Media Source だけでよい
 	DemoPlayer = NewObject<UMediaPlayer>(this);
@@ -128,14 +202,33 @@ void UBallAbilityPanelWidget::StartVideo()
 	DemoPlayer->OpenSource(Data.DemoVideo);
 }
 
+void UBallAbilityPanelWidget::ShowDetailPage()
+{
+	bOnAcquiredPage = false;
+	PageOpenedRealTime = FPlatformTime::Seconds();
+	Pages->SetActiveWidgetIndex(1);
+	ApplyPageSize(Data.PanelSize);
+	StartVideo();
+}
+
 void UBallAbilityPanelWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 
 	bClosed = false;
-	OpenedRealTime = FPlatformTime::Seconds();
 	SetIsFocusable(true);
-	StartVideo();
+
+	if (Data.bShowAcquiredPage)
+	{
+		bOnAcquiredPage = true;
+		PageOpenedRealTime = FPlatformTime::Seconds();
+		Pages->SetActiveWidgetIndex(0);
+		ApplyPageSize(Data.AcquiredPanelSize);
+	}
+	else
+	{
+		ShowDetailPage();
+	}
 
 	// ゲームを止めて、入力をこのパネルだけに向ける（キーで閉じられるようにフォーカスも当てる）
 	UGameplayStatics::SetGamePaused(this, true);
@@ -148,6 +241,18 @@ void UBallAbilityPanelWidget::NativeConstruct()
 	}
 }
 
+void UBallAbilityPanelWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+	Super::NativeTick(MyGeometry, InDeltaTime);
+
+	// Widget はゲームの一時停止中も Tick する。秒数がたったら案内を出す
+	if (bOnAcquiredPage && AcquiredHintText && !AcquiredHintText->IsVisible()
+		&& GetPageElapsed() >= Data.AcquiredContinueSeconds)
+	{
+		AcquiredHintText->SetVisibility(ESlateVisibility::HitTestInvisible);
+	}
+}
+
 void UBallAbilityPanelWidget::NativeDestruct()
 {
 	if (DemoPlayer)
@@ -157,9 +262,26 @@ void UBallAbilityPanelWidget::NativeDestruct()
 	Super::NativeDestruct();
 }
 
-bool UBallAbilityPanelWidget::CanClose() const
+double UBallAbilityPanelWidget::GetPageElapsed() const
 {
-	return !bClosed && FPlatformTime::Seconds() - OpenedRealTime >= Data.MinDisplaySeconds;
+	return FPlatformTime::Seconds() - PageOpenedRealTime;
+}
+
+void UBallAbilityPanelWidget::HandleInput()
+{
+	if (bClosed) return;
+
+	if (bOnAcquiredPage)
+	{
+		if (GetPageElapsed() >= Data.AcquiredContinueSeconds)
+		{
+			ShowDetailPage();
+		}
+	}
+	else if (GetPageElapsed() >= Data.MinDisplaySeconds)
+	{
+		ClosePanel();
+	}
 }
 
 void UBallAbilityPanelWidget::ClosePanel()
@@ -181,18 +303,15 @@ void UBallAbilityPanelWidget::ClosePanel()
 
 FReply UBallAbilityPanelWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
-	if (CanClose())
-	{
-		ClosePanel();
-	}
+	HandleInput();
 	return FReply::Handled();
 }
 
 FReply UBallAbilityPanelWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
-	if (CanClose() && !InKeyEvent.IsRepeat())
+	if (!InKeyEvent.IsRepeat())
 	{
-		ClosePanel();
+		HandleInput();
 	}
 	return FReply::Handled();
 }

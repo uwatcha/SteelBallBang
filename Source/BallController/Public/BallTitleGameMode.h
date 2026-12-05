@@ -1,0 +1,42 @@
+// Author: Claude（ファイル全体を Claude が実装。README.md「実装者の記録」参照）
+// タイトル画面のレベル（Lvl_Title）用の GameMode。鉄球は出さず、タイトル画面（UBallTitleWidget）を出す。
+// GAME START でゲーム本編のレベルを開く。ロゴなどの中身は、これを親にした BP の詳細パネル「Title」で設定する。
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/GameModeBase.h"
+#include "BallTitleWidget.h"
+#include "BallTitleGameMode.generated.h"
+
+UCLASS(PrioritizeCategories=("Title"))
+class BALLCONTROLLER_API ABallTitleGameMode : public AGameModeBase
+{
+	GENERATED_BODY()
+
+public:
+	ABallTitleGameMode();
+
+	// タイトル画面に出す内容（ロゴ・ボタンの文字・トラックパッドの案内など）
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title", meta=(ShowOnlyInnerProperties))
+	FBallTitleScreenData Screen;
+
+	// GAME START で開くレベル
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title")
+	TSoftObjectPtr<UWorld> GameLevel;
+
+	// 使うウィジェットのクラス。ふつうはこのままでよい（UBallTitleWidget を親にした WBP に差し替えることもできる）
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Advanced")
+	TSubclassOf<UBallTitleWidget> WidgetClass;
+
+	// GAME START を押したのと同じ。BP から呼んでもよい
+	UFUNCTION(BlueprintCallable, Category="Title")
+	void StartGame();
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	UPROPERTY(Transient)
+	TObjectPtr<UBallTitleWidget> TitleWidget;
+};
