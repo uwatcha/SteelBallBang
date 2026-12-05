@@ -5,6 +5,7 @@
 
 #include "BallLog.h"
 #include "BallSwitch.h"
+#include "Components/LineBatchComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
@@ -93,6 +94,16 @@ void ABallDoor::BeginPlay()
 
 	EvaluateSwitches();
 
+	// [Claude 12/6] スイッチからの線
+	if (bShowSwitchLines && LinkedSwitches.Num() > 0)
+	{
+		SwitchLines = NewObject<ULineBatchComponent>(this, TEXT("SwitchLines"));
+		SwitchLines->bCalculateAccurateBounds = true;
+		SwitchLines->SetupAttachment(Root);
+		SwitchLines->RegisterComponent();
+		DrawSwitchLines();
+	}
+
 	// [Claude 12/4] Start Open の扉は、最初から開いた位置に置く（沈む動きを見せない）
 	if (bStartOpen && bOpenRequested)
 	{
@@ -135,6 +146,29 @@ void ABallDoor::ApplyColor()
 void ABallDoor::HandleSwitchChanged(ABallSwitch* Switch, bool bActive)
 {
 	EvaluateSwitches();
+	DrawSwitchLines();
+}
+
+void ABallDoor::DrawSwitchLines()
+{
+	if (SwitchLines == nullptr)
+	{
+		return;
+	}
+	SwitchLines->Flush();
+	const FVector Up = FVector::UpVector * SwitchLineHeight;
+	const FVector DoorEnd = GetActorLocation() + Up; // 扉の足元
+	const uint8 Depth = bSwitchLineOnTop ? SDPG_Foreground : SDPG_World;
+	for (const ABallSwitch* Switch : LinkedSwitches)
+	{
+		if (Switch == nullptr)
+		{
+			continue;
+		}
+		const bool bOn = SwitchCheck == EBallDoorSwitchCheck::EachSwitchPressed ? Switch->IsPressed() : Switch->IsActive();
+		// 寿命 0 = Flush するまで消えない
+		SwitchLines->DrawLine(Switch->GetActorLocation() + Up, DoorEnd, bOn ? SwitchLineActiveColor : SwitchLineColor, Depth, SwitchLineThickness, 0.f);
+	}
 }
 
 void ABallDoor::EvaluateSwitches()

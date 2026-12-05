@@ -12,6 +12,7 @@ class ABallSwitch;
 class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class ULineBatchComponent;
 
 // [Claude 12/4] 扉がスイッチの何を見て開閉するか
 UENUM(BlueprintType)
@@ -110,6 +111,30 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Door|Color")
 	TObjectPtr<UMaterialInterface> BaseMaterial;
 
+	// [Claude 12/6] ゲーム中、連動するスイッチからこの扉まで線を引く（どのスイッチがどの扉に効くかを見せる）
+	UPROPERTY(EditAnywhere, Category="Door|Switch Line")
+	bool bShowSwitchLines = false;
+
+	// スイッチが押されていないときの線の色
+	UPROPERTY(EditAnywhere, Category="Door|Switch Line", meta=(EditCondition="bShowSwitchLines"))
+	FLinearColor SwitchLineColor = FLinearColor(0.1f, 0.3f, 1.f);
+
+	// スイッチが押されているときの線の色（扉の Switch Check の設定に合わせて、ON かどうかを見る）
+	UPROPERTY(EditAnywhere, Category="Door|Switch Line", meta=(EditCondition="bShowSwitchLines"))
+	FLinearColor SwitchLineActiveColor = FLinearColor(1.f, 0.8f, 0.1f);
+
+	// 線の太さ (cm)
+	UPROPERTY(EditAnywhere, Category="Door|Switch Line", meta=(EditCondition="bShowSwitchLines", ClampMin="0.0"))
+	float SwitchLineThickness = 2.f;
+
+	// 線の両端を床から浮かせる高さ (cm)。スイッチ側はスイッチの位置、扉側は扉の足元（アクターの位置）から測る
+	UPROPERTY(EditAnywhere, Category="Door|Switch Line", meta=(EditCondition="bShowSwitchLines"))
+	float SwitchLineHeight = 10.f;
+
+	// オン: 壁などに隠れても、線を手前に描く
+	UPROPERTY(EditAnywhere, Category="Door|Switch Line", meta=(EditCondition="bShowSwitchLines"))
+	bool bSwitchLineOnTop = false;
+
 	// ===== コンポーネント =====
 
 	UPROPERTY(VisibleAnywhere, Category="Door")
@@ -128,6 +153,13 @@ private:
 	void EvaluateSwitches();
 
 	void ApplyColor();
+
+	// [Claude 12/6] スイッチからの線を描き直す（スイッチの ON/OFF で色が変わる）
+	void DrawSwitchLines();
+
+	// 線を描くコンポーネント（bShowSwitchLines のときだけ BeginPlay で作る）
+	UPROPERTY(Transient)
+	TObjectPtr<ULineBatchComponent> SwitchLines;
 
 	bool bOpenRequested = false;
 
