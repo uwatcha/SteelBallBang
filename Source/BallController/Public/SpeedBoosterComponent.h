@@ -37,6 +37,14 @@ public:
 	UFUNCTION(BlueprintPure, Category="SpeedBooster")
 	bool IsRamming() const { return bIsRamming; }
 
+	// 突進までの進み具合（0〜1）。押していなければ 0、突進中なら 1。秒数と速さの条件のうち、遅れているほうで決まる。
+	// エフェクト（SpeedBoosterFXComponent）のチャージの強さに使う
+	UFUNCTION(BlueprintPure, Category="SpeedBooster")
+	float GetRamProgress() const;
+
+	// 調整値のデータアセット（エフェクトの SpeedBoosterFXComponent も使う）
+	UMyPrimaryDataAsset* GetTuningData() const { return TuningData; }
+
 	// SB を押し続けている秒数（離すと 0）
 	float GetActiveTime() const { return ActiveTime; }
 

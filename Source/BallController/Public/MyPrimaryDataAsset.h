@@ -267,6 +267,166 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster", meta=(UIMin=0, ClampMin=0, UIMax=5000, ForceUnits="cm/s"))
 	float SBRamSpeed = 300.f;
 
+	// ===== Ability|SpeedBooster|FX : SB のエフェクト（チャージ・ソニックブーム・風） [Claude] =====
+	// SpeedBoosterFXComponent（鉄球の BP に付ける）が毎フレーム読む。プレイ中に書き換えてもすぐ反映される
+
+	// ----- チャージ（閾値の前） -----
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Charge")
+	bool bSBFXEnableCharge = true;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Charge", meta=(HideAlphaChannel))
+	FLinearColor SBFXChargeColor = FLinearColor(1.5f, 1.5f, 1.5f);
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Charge", meta=(ClampMin=0, ClampMax=1))
+	float SBFXChargeOpacity = 0.85f;
+
+	// 1秒に出す集まる線の数。チャージの進み具合（0〜1）に合わせて Min から Max に増える
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Charge", meta=(ClampMin=0))
+	float SBFXChargeLineRateMin = 15.f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Charge", meta=(ClampMin=0))
+	float SBFXChargeLineRateMax = 70.f;
+
+	// 線が出てくる場所の、球の中心からの距離
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Charge", meta=(ClampMin=0, ForceUnits="cm"))
+	float SBFXChargeOuterRadius = 280.f;
+
+	// 線が球に届くまでの秒数
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Charge", meta=(ClampMin=0.05, Units="s"))
+	float SBFXChargeLineLife = 0.25f;
+
+	// 線の長さ（X〜Y の範囲でランダム）
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Charge", meta=(ClampMin=0))
+	FVector2D SBFXChargeLineLength = FVector2D(50.f, 120.f);
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Charge", meta=(ClampMin=0, ForceUnits="cm"))
+	float SBFXChargeLineWidth = 5.f;
+
+	// 線の向きの上下の広がり。0 = 水平だけ、1 = 全方向
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Charge", meta=(ClampMin=0, ClampMax=1))
+	float SBFXChargeVerticalSpread = 0.6f;
+
+	// 縮む輪を出す間隔。進み具合 0 のときと 1 のとき（だんだん速くなる）。0 なら輪を出さない
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Charge", meta=(ClampMin=0))
+	FVector2D SBFXChargeRingInterval = FVector2D(0.45f, 0.12f);
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Charge", meta=(ClampMin=0, ForceUnits="cm"))
+	float SBFXChargeRingStartRadius = 200.f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Charge", meta=(ClampMin=0.05, Units="s"))
+	float SBFXChargeRingLife = 0.3f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Charge", meta=(ClampMin=0, ForceUnits="cm"))
+	float SBFXChargeRingWidth = 6.f;
+
+	// ----- ソニックブーム（閾値を超えた瞬間） -----
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|SonicBoom")
+	bool bSBFXEnableSonicBoom = true;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|SonicBoom", meta=(HideAlphaChannel))
+	FLinearColor SBFXBoomColor = FLinearColor(2.f, 2.f, 2.f);
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|SonicBoom", meta=(ClampMin=0, ClampMax=1))
+	float SBFXBoomOpacity = 0.95f;
+
+	// ソニックブームを出す位置を、球の中心から進む向きへ何 cm ずらすか（大きいほど手前＝球の前に出る）
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|SonicBoom", meta=(UIMin=-300, UIMax=500, ForceUnits="cm"))
+	float SBFXBoomForwardOffset = 150.f;
+
+	// 出たあと、球の動きにどれだけついて行くか。0 = その場に残る（球が進むと後ろに置いていかれる）、1 = 球と一緒に動く
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|SonicBoom", meta=(ClampMin=0, ClampMax=1))
+	float SBFXBoomFollowRate = 0.7f;
+
+	// 衝撃の輪の数（少しずつ遅れて出る）と、その遅れ
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|SonicBoom", meta=(ClampMin=0, ClampMax=5))
+	int32 SBFXBoomRingCount = 2;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|SonicBoom", meta=(ClampMin=0, Units="s"))
+	float SBFXBoomRingDelay = 0.07f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|SonicBoom", meta=(ClampMin=0, ForceUnits="cm"))
+	float SBFXBoomRingMaxRadius = 380.f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|SonicBoom", meta=(ClampMin=0.05, Units="s"))
+	float SBFXBoomRingLife = 0.4f;
+
+	// 輪の太さ（出た瞬間。広がるにつれて細くなって消える）
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|SonicBoom", meta=(ClampMin=0, ForceUnits="cm"))
+	float SBFXBoomRingWidth = 28.f;
+
+	// 輪が進行方向と逆に流れる速さ（その場に残る輪を、少し後ろへ押し出す）
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|SonicBoom", meta=(ClampMin=0, ForceUnits="cm/s"))
+	float SBFXBoomRingBackSpeed = 0.f;
+
+	// 飛び散るトゲの数
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|SonicBoom", meta=(ClampMin=0, ClampMax=64))
+	int32 SBFXBoomSpikeCount = 18;
+
+	// トゲの長さ（ランダムで、この範囲）
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|SonicBoom", meta=(ClampMin=0))
+	FVector2D SBFXBoomSpikeLength = FVector2D(150.f, 320.f);
+
+	// トゲの根元の太さ（先はとがる）
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|SonicBoom", meta=(ClampMin=0, ForceUnits="cm"))
+	float SBFXBoomSpikeWidth = 16.f;
+
+	// トゲを後ろへ倒す角度。0 = 進行方向と直角に広がる、90 = 真後ろ
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|SonicBoom", meta=(ClampMin=0, ClampMax=90, Units="deg"))
+	float SBFXBoomSpikeBackAngle = 40.f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|SonicBoom", meta=(ClampMin=0.05, Units="s"))
+	float SBFXBoomSpikeLife = 0.3f;
+
+	// ----- 風（突進中） -----
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Wind")
+	bool bSBFXEnableWind = true;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Wind", meta=(HideAlphaChannel))
+	FLinearColor SBFXWindColor = FLinearColor(1.5f, 1.5f, 1.5f);
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Wind", meta=(ClampMin=0, ClampMax=1))
+	float SBFXWindOpacity = 0.7f;
+
+	// 1秒に出す風の線の数
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Wind", meta=(ClampMin=0))
+	float SBFXWindLineRate = 60.f;
+
+	// 線が球の横を前から後ろへ流れる速さ（球から見た速さ）
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Wind", meta=(ClampMin=1, ForceUnits="cm/s"))
+	float SBFXWindStreamSpeed = 2200.f;
+
+	// 線が出る位置。進む向き（球の先端）から測った角度。0 = 球の真正面の先端、90 = 球の真横
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Wind", meta=(ClampMin=0, ClampMax=89, Units="deg"))
+	float SBFXWindStartAngle = 20.f;
+
+	// 球の真横を過ぎてから、まっすぐ後ろへ流れて消えるまでの距離
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Wind", meta=(ClampMin=0, ForceUnits="cm"))
+	float SBFXWindEndBehind = 400.f;
+
+	// 球を回り込むときの、球の中心からの距離（球の半径の何倍か）。X〜Y の範囲でランダム。大きいほど大回りする
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Wind", meta=(ClampMin=1))
+	FVector2D SBFXWindRadiusRate = FVector2D(1.5f, 2.0f);
+
+	// 後ろへ流れるとき、回り込んだときの距離の何倍まで内側へ絞るか。1 = 絞らない（まっすぐ後ろ）、0.5 = 半分の幅まで細くなる
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Wind", meta=(ClampMin=0, ClampMax=2))
+	float SBFXWindTailRadiusRate = 0.5f;
+
+	// 球の真横を過ぎてから、上の幅まで絞り終わるまでの距離（そのあとは同じ幅でまっすぐ流れる）
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Wind", meta=(ClampMin=1, ForceUnits="cm"))
+	float SBFXWindNarrowDistance = 250.f;
+
+	// 絞ったあと、後ろへ流れる線につける角度。プラス = 後ろへ行くほど外へ広がる（V字）、マイナス = 内側へ閉じていく、0 = まっすぐ
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Wind", meta=(UIMin=-30, UIMax=30, ClampMin=-80, ClampMax=80, Units="deg"))
+	float SBFXWindTailAngle = 8.f;
+
+	// 線の長さ（X〜Y の範囲でランダム）
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Wind", meta=(ClampMin=0))
+	FVector2D SBFXWindLineLength = FVector2D(80.f, 200.f);
+
+	// 線のいちばん太いところの太さ（両端はとがる）
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Wind", meta=(ClampMin=0, ForceUnits="cm"))
+	float SBFXWindLineWidth = 6.f;
+
 	// ===== SteelBall|Physics : 鉄球の物理パラメータ =====
 	
 	// SteelBallの質量(kg)

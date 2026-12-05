@@ -69,6 +69,25 @@ bool USpeedBoosterComponent::CanBreakWall() const
 	return true;
 }
 
+float USpeedBoosterComponent::GetRamProgress() const
+{
+	const ASteelBallPawn* Ball = GetBall();
+	if (!bIsActive || TuningData == nullptr || Ball == nullptr) return 0.f;
+	if (bIsRamming) return 1.f;
+	float Progress = 1.f;
+	if (TuningData->SBRamActiveTime > 0.f)
+	{
+		Progress = FMath::Min(Progress, ActiveTime / TuningData->SBRamActiveTime);
+	}
+	if (TuningData->SBRamSpeed > 0.f)
+	{
+		UPrimitiveComponent* Body = Cast<UPrimitiveComponent>(Ball->GetRootComponent());
+		const float Speed = Body ? Body->GetPhysicsLinearVelocity().Size() : 0.f;
+		Progress = FMath::Min(Progress, Speed / TuningData->SBRamSpeed);
+	}
+	return FMath::Clamp(Progress, 0.f, 1.f);
+}
+
 void USpeedBoosterComponent::SetRamming(bool bNewRamming)
 {
 	if (bIsRamming == bNewRamming) return;
