@@ -34,6 +34,9 @@ public:
 
 	EBallAbility GetAbilityType() const { return AbilityType; }
 
+	// 発動に使う Input Action（画面左下のキー表示 BallAbilityHUDComponent が、割り当てられたキーを調べるのに使う）
+	const UInputAction* GetInputAction() const { return IA_Ability; }
+
 	// 鉄球の SetupPlayerInputComponent から呼ぶ。IA を登録し、IMC をプレイヤーに追加する
 	void BindAbilityInput(UEnhancedInputComponent* EIC, APlayerController* PC);
 
