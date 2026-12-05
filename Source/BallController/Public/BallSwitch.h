@@ -123,6 +123,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Switch|Look", meta=(ClampMin="0.0", Units="cm"))
 	float BaseHeight = 8.f;
 
+	// 板（スイッチ本体）の厚み (cm)。0 なら台座の高さ（BaseHeight）と同じ。上面の高さは変わらず、下に伸びる
+	UPROPERTY(EditAnywhere, Category="Switch|Look", meta=(ClampMin="0.0", Units="cm"))
+	float PlateThickness = 0.f;
+
 	// 土台の下の面の大きさ（板の大きさを 1 とした倍率）
 	UPROPERTY(EditAnywhere, Category="Switch|Look", meta=(ClampMin="0.1"))
 	float BaseBottomScale = 1.35f;

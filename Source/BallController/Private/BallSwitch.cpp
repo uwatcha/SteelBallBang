@@ -135,7 +135,18 @@ void ABallSwitch::BuildLook()
 {
 	// 板の大きさ（メッシュの大きさ × スケール）
 	const UStaticMesh* PlateStatic = PlateMesh->GetStaticMesh();
-	const FVector PlateHalf = (PlateStatic ? PlateStatic->GetBounds().BoxExtent : FVector(50.f)) * PlateMesh->GetRelativeScale3D();
+	const FVector MeshHalf = PlateStatic ? FVector(PlateStatic->GetBounds().BoxExtent) : FVector(50.f);
+	FVector PlateHalf = MeshHalf * PlateMesh->GetRelativeScale3D();
+
+	// 台座があるときは、板の厚みを決める（0 なら台座の高さと同じ）。台座なしなら今のスケールのまま
+	if (BaseHeight > KINDA_SMALL_NUMBER && MeshHalf.Z > KINDA_SMALL_NUMBER)
+	{
+		const float Thickness = (PlateThickness > KINDA_SMALL_NUMBER) ? PlateThickness : BaseHeight;
+		FVector PlateScale = PlateMesh->GetRelativeScale3D();
+		PlateScale.Z = Thickness / (MeshHalf.Z * 2.f);
+		PlateMesh->SetRelativeScale3D(PlateScale);
+		PlateHalf.Z = Thickness * 0.5f;
+	}
 
 	// 板の高さ（X, Y はそのまま）。押されていないと縁より上に出て、押されると沈む。台座なしなら床に置く
 	const float Depth = FMath::Clamp(RecessDepth, 0.f, BaseHeight);
@@ -234,9 +245,13 @@ void ABallSwitch::BuildLook()
 		ClampMaterialInst->SetVectorParameterValue(SwitchColorParamName, ClampColor);
 	}
 
+	// 金具は板の上面から ClampSize.Z 上まで。下端は、台座があれば板の底か凹みの底の高いほう（板が厚くても金具を長くしない）
 	const float PlateTop = PlateLoc.Z + PlateHalf.Z;
-	const float ClampHeight = ClampSize.Z + PlateHalf.Z * 2.f;
-	const float ClampCenterZ = PlateTop + ClampSize.Z - ClampHeight * 0.5f;
+	const float PlateBottom = PlateLoc.Z - PlateHalf.Z;
+	const float ClampBottom = (BaseHeight > KINDA_SMALL_NUMBER) ? FMath::Max(PlateBottom, FloorZ) : PlateBottom;
+	const float ClampTop = PlateTop + ClampSize.Z;
+	const float ClampHeight = FMath::Max(ClampTop - ClampBottom, 0.1f);
+	const float ClampCenterZ = (ClampTop + ClampBottom) * 0.5f;
 	const FVector Offsets[4] = { FVector(PlateHalf.X, 0.f, 0.f), FVector(-PlateHalf.X, 0.f, 0.f), FVector(0.f, PlateHalf.Y, 0.f), FVector(0.f, -PlateHalf.Y, 0.f) };
 	for (int32 i = 0; i < ClampMeshes.Num() && i < 4; ++i)
 	{
