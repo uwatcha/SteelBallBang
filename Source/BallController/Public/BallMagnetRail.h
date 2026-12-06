@@ -251,6 +251,14 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Rail|SafeZone", meta=(ClampMin="0.0", EditCondition="bSafeZone"))
 	float SafeZoneRadius = 600.f;
 
+	// [12/6] 終点からレールの向きのまま、生存範囲をこの長さ (cm) だけまっすぐ伸ばす（レールから飛び出した先で死なないように。Next Rail をつないでいる端では伸ばさない）
+	UPROPERTY(EditAnywhere, Category="Rail|SafeZone", meta=(ClampMin="0.0", EditCondition="bSafeZone"))
+	float SafeZoneEndExtension = 0.f;
+
+	// [12/6] 始点から外へ、生存範囲をこの長さ (cm) だけまっすぐ伸ばす（逆向きに走って始点から飛び出すとき用。Prev Rail をつないでいる端では伸ばさない）
+	UPROPERTY(EditAnywhere, Category="Rail|SafeZone", meta=(ClampMin="0.0", EditCondition="bSafeZone"))
+	float SafeZoneStartExtension = 0.f;
+
 	// エディタで遊んでいる間、吸い付きの状態を画面に出す
 	UPROPERTY(EditAnywhere, Category="Rail|Debug")
 	bool bShowDebug = true;
@@ -308,6 +316,8 @@ private:
 	float GetPipeBallRadius() const;
 	// [12/6] 選んでいるレールの生存範囲をエディタのビューポートに描く
 	void DrawSafeZoneInEditor() const;
+	// [12/6] 始点・終点から外へ伸ばした生存範囲の線分（伸ばさない端は長さ 0）
+	void GetSafeZoneExtension(ERailEnd End, FVector& OutFrom, FVector& OutTo) const;
 	// [12/6] 引っかかる原因を調べる表示: 進む向きをふさぐ物・球の下の物・レールの傾きと曲がり（bShowDebug のとき）
 	void DrawRideDebug(const ASteelBallPawn* Ball, const UPrimitiveComponent* Body, float Distance, const FVector& Tangent,
 		float AlongSpeed, float Gap, float LateralOffset, float DeltaTime);

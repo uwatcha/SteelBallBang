@@ -347,7 +347,25 @@ bool ABallMagnetRail::IsInsideSafeZone(const FVector& WorldLocation) const
 	if (State != ERailState::None) return true;
 	if (!bSafeZone || SafeZoneRadius <= 0.f || Spline == nullptr) return false;
 	const FVector Closest = Spline->FindLocationClosestToWorldLocation(WorldLocation, ESplineCoordinateSpace::World);
-	return FVector::DistSquared(Closest, WorldLocation) <= FMath::Square(SafeZoneRadius);
+	if (FVector::DistSquared(Closest, WorldLocation) <= FMath::Square(SafeZoneRadius)) return true;
+	// [12/6] 端から伸ばした部分（線分から SafeZoneRadius 以内）
+	for (const ERailEnd End : { ERailEnd::Start, ERailEnd::End })
+	{
+		FVector From, To;
+		GetSafeZoneExtension(End, From, To);
+		if (From != To && FMath::PointDistToSegment(WorldLocation, From, To) <= SafeZoneRadius) return true;
+	}
+	return false;
+}
+
+void ABallMagnetRail::GetSafeZoneExtension(ERailEnd End, FVector& OutFrom, FVector& OutTo) const
+{
+	FVector Outward;
+	GetEndFrame(this, End, OutFrom, Outward);
+	// その端に次のレールをつないでいれば、伸ばさない（つないだレールの生存範囲が続く）
+	const bool bLinked = (End == ERailEnd::End) ? (NextRail != nullptr && NextRail != this) : (PrevRail != nullptr && PrevRail != this);
+	const float Extension = bLinked ? 0.f : ((End == ERailEnd::End) ? SafeZoneEndExtension : SafeZoneStartExtension);
+	OutTo = OutFrom + Outward * FMath::Max(0.f, Extension);
 }
 
 void ABallMagnetRail::DrawSafeZoneInEditor() const
@@ -368,6 +386,28 @@ void ABallMagnetRail::DrawSafeZoneInEditor() const
 	const int32 Last = SamplePositions.Num() - 1;
 	DrawDebugSphere(World, SamplePositions[0], SafeZoneRadius, 16, FColor::Cyan, false, -1.f, 0, 1.f);
 	DrawDebugSphere(World, SamplePositions[Last], SafeZoneRadius, 16, FColor::Cyan, false, -1.f, 0, 1.f);
+	// [12/6] 端から伸ばした部分を、線と輪と先端の球で描く
+	for (const ERailEnd End : { ERailEnd::Start, ERailEnd::End })
+	{
+		FVector From, To;
+		GetSafeZoneExtension(End, From, To);
+		if (From == To) continue;
+		const FVector Dir = (To - From).GetSafeNormal();
+		FVector Y, Z;
+		Dir.FindBestAxisVectors(Y, Z);
+		const float Length = FVector::Dist(From, To);
+		const int32 Rings = FMath::Max(1, FMath::CeilToInt(Length / 300.f));
+		for (int32 I = 1; I <= Rings; ++I)
+		{
+			DrawDebugCircle(World, From + Dir * (Length * I / Rings), SafeZoneRadius, 32, FColor::Cyan, false, -1.f, 0, 2.f, Y, Z, false);
+		}
+		for (int32 K = 0; K < 4; ++K)
+		{
+			const FVector Side = (K < 2 ? Y : Z) * ((K % 2 == 0) ? SafeZoneRadius : -SafeZoneRadius);
+			DrawDebugLine(World, From + Side, To + Side, FColor::Cyan, false, -1.f, 0, 2.f);
+		}
+		DrawDebugSphere(World, To, SafeZoneRadius, 16, FColor::Cyan, false, -1.f, 0, 1.f);
+	}
 #endif
 }
 
