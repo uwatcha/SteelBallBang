@@ -1,5 +1,6 @@
 // Author: Claude（ファイル全体を Claude が実装。README.md「実装者の記録」参照）
-// MF で吸い付く金属レール（12/6）。見た目は2本の鉄パイプ（bTwinPipes）、当たり判定は RailRadius の管1本。
+// MF で吸い付く金属レール（12/6）。見た目は2本の鉄パイプ（bTwinPipes）、当たり判定は見えない管1本。
+// MF なしでも近づくと寄せて乗せ、あとは管の上を物理で転がる（補正は横向きだけ）。
 // レールの周り（SafeZoneRadius 以内）は生存範囲（IsInsideSafeZone を GameMode が使う）。
 
 #include "BallMagnetRail.h"
@@ -38,6 +39,10 @@ ABallMagnetRail::ABallMagnetRail()
 	RailMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("RailMesh"));
 	RailMesh->SetupAttachment(Spline);
 	RailMesh->bUseComplexAsSimpleCollision = true;
+	// [12/6] 球を物理で止めることはしない（見えない床は計算で支える）。接地の判定（Visibility）にだけ反応させる
+	RailMesh->SetCollisionObjectType(ECC_WorldStatic);
+	RailMesh->SetCollisionResponseToAllChannels(ECR_Ignore);
+	RailMesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
 
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> DefaultRailMaterial(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	if (DefaultRailMaterial.Succeeded())
@@ -67,6 +72,11 @@ void ABallMagnetRail::BeginPlay()
 	if (TuningData == nullptr && bShowLightning)
 	{
 		SB_LOG(LogTemp, Warning, TEXT("BallMagnetRail %s: TuningData が空なので雷を描きません"), *GetName());
+	}
+	if (bTwinPipes && TuningData == nullptr)
+	{
+		// [12/6]
+		SB_LOG(LogTemp, Warning, TEXT("BallMagnetRail %s: TuningData が空なので、見た目の2本のパイプの位置は球の半径を 50cm として決めています（Rail|Lightning の Tuning Data に鉄球と同じ DataAsset を入れてください）"), *GetName());
 	}
 
 	// 雷の線を描くメッシュ。頂点はワールド座標で作るので、アタッチせずに原点に置いたままにする
@@ -101,6 +111,7 @@ void ABallMagnetRail::Tick(float DeltaTime)
 	UpdateCling(DeltaTime);
 	UpdateLightning(DeltaTime);
 	DrawSafeZoneInEditor();
+	DrawRailMarkers();
 }
 
 // ===== レールの向き =====
@@ -185,13 +196,10 @@ void ABallMagnetRail::BuildRailMesh()
 	}
 	else
 	{
-		// [12/6] 2本の鉄パイプ。球が吸い付いたとき（中心が RailRadius + 球の半径 + ClingGap の位置）に、
-		// 2本のパイプにちょうど触れる高さにパイプを置く。パイプは「吸い付く側」と直角に並ぶので、ねじれと一緒に回る
-		const float BallR = GetPipeBallRadius();
-		const float Height = RailRadius + BallR + ClingGap;
+		// [12/6] 2本の鉄パイプ。高さは GetPipeCenterHeight（球の中心が RailRadius + 球の半径 の所で2本に触れる高さ）。
+		// パイプは「吸い付く側」と直角に並ぶので、ねじれと一緒に回る
 		const float Half = PipeSpacing * 0.5f;
-		const float Touch = BallR + PipeRadius;
-		const float PipeHeight = Height - FMath::Sqrt(FMath::Max(0.f, Touch * Touch - Half * Half));
+		const float PipeHeight = GetPipeCenterHeight();
 
 		TArray<FVector> LeftOffsets;
 		TArray<FVector> RightOffsets;
@@ -205,20 +213,39 @@ void ABallMagnetRail::BuildRailMesh()
 			LeftOffsets[R] = N * PipeHeight - Side * Half;
 			RightOffsets[R] = N * PipeHeight + Side * Half;
 		}
+		// パイプは見た目だけ。接地の判定用に、RailRadius の見えない管1本（セクション 2。見えなくても当たり判定は残る）
 		BuildTube(0, PipeRadius, LeftOffsets, false, true);
 		BuildTube(1, PipeRadius, RightOffsets, false, true);
-		// 当たり判定は今までどおり RailRadius の管1本（見えない）
 		if (bRailCollision)
 		{
 			BuildTube(2, RailRadius, TArray<FVector>(), true, false);
 		}
 	}
-	RailMesh->SetCollisionEnabled(bRailCollision ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+	// [12/6] 当たり判定は接地の判定（Visibility）のためだけ。球や物は物理では止めない
+	RailMesh->SetCollisionResponseToAllChannels(ECR_Ignore);
+	RailMesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	RailMesh->SetCollisionEnabled(bRailCollision ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
 }
 
 float ABallMagnetRail::GetPipeBallRadius() const
 {
 	return TuningData ? TuningData->BallDiameter * 0.5f : 50.f;
+}
+
+// [12/6] パイプの中心の、レールの中心からの高さ（吸い付く側の向き）。メッシュと雷はこの値だけを使う
+float ABallMagnetRail::GetPipeCenterHeight() const
+{
+	const float BallR = GetPipeBallRadius();
+	const float Half = PipeSpacing * 0.5f;
+	const float Touch = BallR + PipeRadius;
+	return RailRadius + BallR - FMath::Sqrt(FMath::Max(0.f, Touch * Touch - Half * Half));
+}
+
+// [12/6] 吸い付いている・乗っているときの、球の中心の「レールの中心からの高さ」。
+// 当たり判定はどちらでも RailRadius の管1本なので、その上に乗る高さ + ClingGap
+float ABallMagnetRail::GetClingHeight(float BallRadius) const
+{
+	return RailRadius + BallRadius + ClingGap;
 }
 
 void ABallMagnetRail::BuildTube(int32 Section, float Radius, const TArray<FVector>& Offsets, bool bCollision, bool bVisible)
@@ -316,7 +343,7 @@ void ABallMagnetRail::BuildTube(int32 Section, float Radius, const TArray<FVecto
 
 bool ABallMagnetRail::IsInsideSafeZone(const FVector& WorldLocation) const
 {
-	if (bClinging) return true;
+	if (State != ERailState::None) return true;
 	if (!bSafeZone || SafeZoneRadius <= 0.f || Spline == nullptr) return false;
 	const FVector Closest = Spline->FindLocationClosestToWorldLocation(WorldLocation, ESplineCoordinateSpace::World);
 	return FVector::DistSquared(Closest, WorldLocation) <= FMath::Square(SafeZoneRadius);
@@ -347,11 +374,58 @@ void ABallMagnetRail::DrawSafeZoneInEditor() const
 
 void ABallMagnetRail::Release()
 {
-	bClinging = false;
+	State = ERailState::None;
+	bHasTrackedDistance = false;
 	if (ClingingRail.Get() == this)
 	{
 		ClingingRail.Reset();
 	}
+}
+
+float ABallMagnetRail::ApplyBoost(const ASteelBallPawn* Ball, float DeltaTime, float& AlongSpeed) const
+{
+	// SB を押していれば、レールに沿って加速する（SB 本体は空中では加速しないので、ここで代わりに加速する）
+	const USpeedBoosterComponent* SB = Ball ? Ball->FindComponentByClass<USpeedBoosterComponent>() : nullptr;
+	const UMyPrimaryDataAsset* Data = SB ? SB->GetTuningData() : nullptr;
+	if (SB == nullptr || Data == nullptr || !SB->IsAbilityActive()) return 0.f;
+
+	const float BoostTarget = Data->MaxSpeed * Data->SBMaxSpeedRate * BoostMaxSpeedRate;
+	const float Sign = (AlongSpeed >= 0.f) ? 1.f : -1.f;
+	if (FMath::Abs(AlongSpeed) < BoostTarget)
+	{
+		const float NewSpeed = FMath::Abs(AlongSpeed) + Data->SBAcceleration * BoostAccelerationRate * DeltaTime;
+		AlongSpeed = Sign * FMath::Min(NewSpeed, BoostTarget);
+	}
+	return BoostTarget;
+}
+
+// [12/6] LastDistance の前後 Window (cm) の中だけで、球に一番近いレールの位置（始点からの距離）を探す。
+// 宙返りの入口と出口が近くても、今乗っている所から飛ばないようにするため
+float ABallMagnetRail::FindTrackedDistance(const FVector& WorldLocation, float LastDistance, float Window) const
+{
+	const float Length = Spline->GetSplineLength();
+	const float Lo = FMath::Clamp(LastDistance - Window, 0.f, Length);
+	const float Hi = FMath::Clamp(LastDistance + Window, 0.f, Length);
+	constexpr float CoarseStep = 10.f;
+	float Best = LastDistance;
+	float BestDist = TNumericLimits<float>::Max();
+	for (float D = Lo; D <= Hi + KINDA_SMALL_NUMBER; D += CoarseStep)
+	{
+		const float Dd = FVector::DistSquared(Spline->GetLocationAtDistanceAlongSpline(FMath::Min(D, Hi), ESplineCoordinateSpace::World), WorldLocation);
+		if (Dd < BestDist) { BestDist = Dd; Best = FMath::Min(D, Hi); }
+	}
+	// 細かく詰める
+	float Step = CoarseStep * 0.5f;
+	for (int32 I = 0; I < 6; ++I, Step *= 0.5f)
+	{
+		for (const float Sign : { -1.f, 1.f })
+		{
+			const float D = FMath::Clamp(Best + Sign * Step, Lo, Hi);
+			const float Dd = FVector::DistSquared(Spline->GetLocationAtDistanceAlongSpline(D, ESplineCoordinateSpace::World), WorldLocation);
+			if (Dd < BestDist) { BestDist = Dd; Best = D; }
+		}
+	}
+	return Best;
 }
 
 void ABallMagnetRail::UpdateCling(float DeltaTime)
@@ -363,26 +437,36 @@ void ABallMagnetRail::UpdateCling(float DeltaTime)
 		Release();
 		return;
 	}
-
-	const UMagneticForceComponent* MF = Ball->FindComponentByClass<UMagneticForceComponent>();
-	if (MF == nullptr || !MF->IsMagnetActive())
-	{
-		Release();
-		return;
-	}
-	// 他のレールに吸い付いている間は何もしない
+	// 他のレールに吸い付いている・乗っている間は何もしない
 	if (ClingingRail.IsValid() && ClingingRail.Get() != this)
 	{
-		bClinging = false;
+		State = ERailState::None;
+		bHasTrackedDistance = false;
 		return;
 	}
 
+	// [12/6] MF は、このレールが吸い付ける設定（bAllowMagnetCling）のときだけ使う
+	const UMagneticForceComponent* MF = Ball->FindComponentByClass<UMagneticForceComponent>();
+	const bool bMagnet = bAllowMagnetCling && MF != nullptr && MF->IsMagnetActive();
+
 	const FVector BallLocation = Body->GetComponentLocation();
-	const float Key = Spline->FindInputKeyClosestToWorldLocation(BallLocation);
-	const float Distance = Spline->GetDistanceAlongSplineAtSplineInputKey(Key);
+	const FVector Velocity0 = Body->GetPhysicsLinearVelocity();
 	const float Length = Spline->GetSplineLength();
-	const FVector Center = Spline->GetLocationAtSplineInputKey(Key, ESplineCoordinateSpace::World);
-	const FVector Tangent = Spline->GetDirectionAtSplineInputKey(Key, ESplineCoordinateSpace::World);
+	// [12/6] 乗っている間は、前のフレームの位置の近くだけを探す（宙返りの入口と出口が近くても飛ばない）。乗っていないときはレール全体から探す
+	float Distance;
+	if (State != ERailState::None && bHasTrackedDistance)
+	{
+		const float Window = Velocity0.Size() * DeltaTime + 3.f * SampleStep + 100.f;
+		Distance = FindTrackedDistance(BallLocation, TrackedDistance, Window);
+	}
+	else
+	{
+		const float Key = Spline->FindInputKeyClosestToWorldLocation(BallLocation);
+		Distance = Spline->GetDistanceAlongSplineAtSplineInputKey(Key);
+	}
+	Distance = FMath::Clamp(Distance, 0.f, Length);
+	const FVector Center = Spline->GetLocationAtDistanceAlongSpline(Distance, ESplineCoordinateSpace::World);
+	const FVector Tangent = Spline->GetDirectionAtDistanceAlongSpline(Distance, ESplineCoordinateSpace::World);
 	const FVector FromCenter = BallLocation - Center;
 
 	// レールの端より外にいるか（端を過ぎたら離す）
@@ -394,56 +478,264 @@ void ABallMagnetRail::UpdateCling(float DeltaTime)
 		return;
 	}
 
-	if (!bClinging)
-	{
-		if (FromCenter.Size() > CaptureRadius) return;
-		bClinging = true;
-		ClingingRail = this;
-	}
-
 	const FVector Normal = GetClingNormal(Distance, Tangent);
+	const FVector Side = FVector::CrossProduct(Tangent, Normal).GetSafeNormal();
 	const float BallRadius = Body->Bounds.SphereRadius;
-	const FVector Target = Center + Normal * (RailRadius + BallRadius + ClingGap);
+	const FVector Target = Center + Normal * GetClingHeight(BallRadius);
+	// [12/6] 見えない床（レールの中心から吸い付く側へ FloorHeight の所にある、レールに沿った面）に対する球の位置
+	const float FloorHeight = RailRadius + BallRadius;            // 球が床に乗ったときの、レールの中心から球の中心までの高さ
+	const float Height = FVector::DotProduct(FromCenter, Normal);  // 球の中心の高さ（吸い付く側が +）
+	const float LateralOffset = FVector::DotProduct(FromCenter, Side);
+	const float Gap = FVector::Distance(Target, BallLocation);
+	const float DistanceFromRail = FromCenter.Size();
+	// レールの中心から見て、球が「吸い付く側」の円すいの中にいるか
+	const bool bInBoardCone = FVector::DotProduct(FromCenter.GetSafeNormal(), Normal) >= FMath::Cos(FMath::DegreesToRadians(RideBoardAngle));
 
-	// 速度はレールの向きの分だけ残す（重力のうちレールに沿う分も残るので、ループの上りでは遅くなる）
-	const FVector Velocity = Body->GetPhysicsLinearVelocity();
-	float AlongSpeed = FVector::DotProduct(Velocity, Tangent);
-
-	// SB を押していれば、レールに沿って加速する（SB 本体は空中では加速しないので、ここで代わりに加速する）
-	float BoostTarget = 0.f;
-	if (const USpeedBoosterComponent* SB = Ball->FindComponentByClass<USpeedBoosterComponent>())
+	// ===== 状態を決める =====
+	const ERailState Prev = State;
+	if (bMagnet)
 	{
-		const UMyPrimaryDataAsset* Data = SB->GetTuningData();
-		if (SB->IsAbilityActive() && Data)
+		// MF で吸い付く（乗っている途中に MF を押したときも吸い付きに変わる）
+		if (State == ERailState::None && DistanceFromRail > CaptureRadius) return;
+		State = ERailState::Magnet;
+	}
+	else
+	{
+		if (State == ERailState::Magnet)
 		{
-			BoostTarget = Data->MaxSpeed * Data->SBMaxSpeedRate * BoostMaxSpeedRate;
-			const float Sign = (AlongSpeed >= 0.f) ? 1.f : -1.f;
-			if (FMath::Abs(AlongSpeed) < BoostTarget)
+			// MF を離した: 吸い付く側にいて近ければ、そのまま見えない床の上を転がる。そうでなければ離れて、その勢いのまま飛ぶ
+			State = (bAutoRide && Gap <= RideBreakDistance && bInBoardCone) ? ERailState::Riding : ERailState::None;
+		}
+		else if (State == ERailState::None)
+		{
+			// 接地していても、レールに触れている（レールの上で接地している）なら乗せる
+			const bool bTouchingRail = DistanceFromRail <= FloorHeight + RideArriveDistance * 2.f;
+			const bool bCanBoard = bAutoRide && DistanceFromRail <= RideCaptureRadius && bInBoardCone
+				&& (!bBoardOnlyInAir || bTouchingRail || !Ball->IsGrounded());
+			if (bCanBoard) State = ERailState::Assist;
+		}
+		else if (State == ERailState::Assist)
+		{
+			if (!bAutoRide || Gap > RideCaptureRadius * 1.5f) State = ERailState::None;
+			else if (Gap < RideArriveDistance) State = ERailState::Riding;
+		}
+		else if (State == ERailState::Riding)
+		{
+			// 床から離れた（宙返りのてっぺんで遅かったなど）、レールの中心より下側に回った、横に大きくずれた、なら降りる
+			if (!bAutoRide || Height > FloorHeight + RideBreakDistance || Height <= 0.f || FMath::Abs(LateralOffset) > BallRadius)
 			{
-				const float NewSpeed = FMath::Abs(AlongSpeed) + Data->SBAcceleration * BoostAccelerationRate * DeltaTime;
-				AlongSpeed = Sign * FMath::Min(NewSpeed, BoostTarget);
+				State = ERailState::None;
 			}
 		}
 	}
 
-	// 吸い付く位置へ寄せる（レールの向きの成分は除く）
-	FVector Offset = Target - BallLocation;
-	Offset -= Tangent * FVector::DotProduct(Offset, Tangent);
-	const FVector SnapVelocity = (Offset * SnapRate).GetClampedToMaxSize(MaxSnapSpeed);
-
-	const FVector NewVelocity = Tangent * AlongSpeed + SnapVelocity;
-	Body->SetPhysicsLinearVelocity(NewVelocity);
-	// 転がって見えるように、レールの面の上を転がる回転にそろえる
-	if (BallRadius > 0.f)
+	if (State == ERailState::None)
 	{
-		Body->SetPhysicsAngularVelocityInRadians(FVector::CrossProduct(Normal, Tangent * AlongSpeed) / BallRadius);
+		if (Prev != ERailState::None) Release();
+		return;
 	}
+	ClingingRail = this;
+	const bool bEnteredRiding = (State == ERailState::Riding && Prev != ERailState::Riding);
+
+	// 床の上（または少しだけ上）にいるか
+	const float FloorEpsilon = FMath::Max(2.f, ClingGap) + 2.f;
+	const bool bOnFloor = Height <= FloorHeight + FloorEpsilon;
+
+	FVector Velocity = Velocity0;
+	// [12/6] 床に乗っている間は、前のフレームからのレールの向きの変化だけ速度を回す（カーブや宙返りでも速さが減らない）。
+	// 床から離れて浮いている間は回さない（放物線で飛ぶ）
+	if (State == ERailState::Riding && bOnFloor && bHasTrackedDistance && !bEnteredRiding)
+	{
+		Velocity = FQuat::FindBetweenNormals(TrackedTangent, Tangent).RotateVector(Velocity);
+	}
+
+	float AlongSpeed = FVector::DotProduct(Velocity, Tangent);
+	const float BoostTarget = ApplyBoost(Ball, DeltaTime, AlongSpeed);
+	float LateralSpeed = 0.f;
+	float NormalSpeed = FVector::DotProduct(Velocity, Normal);
+
+	if (State == ERailState::Riding)
+	{
+		// [12/6] 見えない床: 物理の当たり判定は使わず、計算で支える。補正するのは、
+		//   横: 横の勢いは 0 にし、ずれていればレールの真上へ戻す速さだけ（RideCenteringRate）
+		//   上下: 床にめり込んだら外へ押し戻し、床の上では床に向かう速さだけ消す。床から引き付けることはしない（浮いたら自由）
+		//   前後: そのまま（SB の加速だけ）
+		LateralSpeed = FMath::Clamp(-LateralOffset * RideCenteringRate, -RideCenteringMaxSpeed, RideCenteringMaxSpeed);
+		if (Height < FloorHeight)
+		{
+			NormalSpeed = FMath::Max(NormalSpeed, FMath::Min((FloorHeight - Height) / DeltaTime, MaxSnapSpeed));
+		}
+		else if (bOnFloor)
+		{
+			NormalSpeed = FMath::Max(NormalSpeed, 0.f);
+		}
+		Body->SetPhysicsLinearVelocity(Tangent * AlongSpeed + Normal * NormalSpeed + Side * LateralSpeed);
+		// 当たり判定がないので、床の上では転がって見えるように回転をそろえる
+		if (bOnFloor && BallRadius > 0.f)
+		{
+			Body->SetPhysicsAngularVelocityInRadians(FVector::CrossProduct(Normal, Tangent * AlongSpeed) / BallRadius);
+		}
+	}
+	else
+	{
+		// Magnet / Assist: 速度はレールの向きの分だけ残し（重力のうちレールに沿う分も残るので、ループの上りでは遅くなる）、
+		// 吸い付く位置へ寄せる（レールの向きの成分は除く）
+		FVector Offset = Target - BallLocation;
+		Offset -= Tangent * FVector::DotProduct(Offset, Tangent);
+		const FVector SnapVelocity = (Offset * SnapRate).GetClampedToMaxSize(MaxSnapSpeed);
+		Body->SetPhysicsLinearVelocity(Tangent * AlongSpeed + SnapVelocity);
+		// 転がって見えるように、レールの面の上を転がる回転にそろえる
+		if (BallRadius > 0.f)
+		{
+			Body->SetPhysicsAngularVelocityInRadians(FVector::CrossProduct(Normal, Tangent * AlongSpeed) / BallRadius);
+		}
+	}
+
+	TrackedDistance = Distance;
+	TrackedTangent = Tangent;
+	bHasTrackedDistance = true;
 
 #if WITH_EDITOR
 	if (bShowDebug)
 	{
-		SB_SCREEN(FColor::Cyan, FString::Printf(TEXT("MagnetRail %s: CLING  Dist %.0f / %.0f  Speed %.0f  Twist %.0f  Boost %.0f"),
-			*GetName(), Distance, Length, AlongSpeed, GetTwistDegrees(Distance), BoostTarget));
+		const TCHAR* StateName = (State == ERailState::Magnet) ? TEXT("MAGNET") : (State == ERailState::Assist) ? TEXT("ASSIST") : TEXT("RIDE");
+		SB_SCREEN(FColor::Cyan, FString::Printf(TEXT("MagnetRail %s: %s  Dist %.0f / %.0f  Speed %.0f  Gap %.0f  Twist %.0f  Boost %.0f  BallR %.1f  PipeBallR %.1f  Side %.0f  SideSpeed %.0f"),
+			*GetName(), StateName, Distance, Length, AlongSpeed, Gap, GetTwistDegrees(Distance), BoostTarget, BallRadius, GetPipeBallRadius(), LateralOffset, LateralSpeed));
+		SB_SCREEN(FColor::Cyan, FString::Printf(TEXT("RailFloor h %.1f / H0 %.1f  %s  vN %.0f  vS %.0f  TrackedDist %.0f"),
+			Height, FloorHeight, bOnFloor ? TEXT("ON FLOOR") : TEXT("AIR"), NormalSpeed, LateralSpeed, Distance));
+		DrawRideDebug(Ball, Body, Distance, Tangent, AlongSpeed, Gap, LateralOffset, DeltaTime);
+	}
+	else
+	{
+		StuckTime = 0.f;
+	}
+#endif
+}
+
+// [12/6] 引っかかる原因を調べるための表示（bShowDebug のときだけ）
+void ABallMagnetRail::DrawRideDebug(const ASteelBallPawn* Ball, const UPrimitiveComponent* Body, float Distance, const FVector& Tangent,
+	float AlongSpeed, float Gap, float LateralOffset, float DeltaTime)
+{
+#if WITH_EDITOR
+	UWorld* World = GetWorld();
+	if (World == nullptr || Body == nullptr || Spline == nullptr) return;
+
+	const FVector BallLocation = Body->GetComponentLocation();
+	const float BallRadius = Body->Bounds.SphereRadius;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(MagnetRailDebugSweep), false, Ball);
+	// [12/6] レールは物理では球を止めないので、接地の判定と同じ Visibility で調べる
+	FCollisionResponseParams Responses = FCollisionResponseParams::DefaultResponseParam;
+	const ECollisionChannel Channel = ECC_Visibility;
+	// 自分の当たり判定で始めからめり込まないように、少しだけ小さい球で調べる
+	const FCollisionShape Shape = FCollisionShape::MakeSphere(FMath::Max(1.f, BallRadius - 2.f));
+
+	auto Describe = [this](const FHitResult& Hit) -> FString
+	{
+		const AActor* HitActor = Hit.GetActor();
+		const UPrimitiveComponent* HitComp = Hit.GetComponent();
+		const bool bThisRail = (HitComp != nullptr && HitComp == RailMesh);
+		return FString::Printf(TEXT("%s/%s%s  ImpactNormal(%.2f, %.2f, %.2f)  Dist %.1f%s"),
+			HitActor ? *HitActor->GetName() : TEXT("?"), HitComp ? *HitComp->GetName() : TEXT("?"),
+			bThisRail ? TEXT(" [このレールの管]") : TEXT(""),
+			Hit.ImpactNormal.X, Hit.ImpactNormal.Y, Hit.ImpactNormal.Z, Hit.Distance,
+			Hit.bStartPenetrating ? TEXT("  (始めからめり込み)") : TEXT(""));
+	};
+
+	// 進む向きをふさいでいる物（速さがほぼ 0 なら、前後の両方を調べる）
+	FString BlockedText;
+	const float SweepLength = FMath::Max(50.f, BallRadius * 0.3f);
+	TArray<float> Signs;
+	if (FMath::Abs(AlongSpeed) < 10.f) { Signs = { 1.f, -1.f }; }
+	else { Signs = { AlongSpeed > 0.f ? 1.f : -1.f }; }
+	FHitResult FirstBlock;
+	bool bAnyBlock = false;
+	for (float Sign : Signs)
+	{
+		FHitResult Hit;
+		const FVector End = BallLocation + Tangent * Sign * SweepLength;
+		const bool bHit = World->SweepSingleByChannel(Hit, BallLocation, End, FQuat::Identity, Channel, Shape, Params, Responses);
+		BlockedText += FString::Printf(TEXT("  [%s] "), Sign > 0.f ? TEXT("前") : TEXT("後"));
+		BlockedText += bHit ? Describe(Hit) : FString(TEXT("none"));
+		if (bHit)
+		{
+			DrawDebugLine(World, Hit.ImpactPoint, Hit.ImpactPoint + Hit.ImpactNormal * 150.f, FColor::Red, false, -1.f, 0, 4.f);
+			DrawDebugPoint(World, Hit.ImpactPoint, 16.f, FColor::Red, false, -1.f);
+			if (!bAnyBlock) { FirstBlock = Hit; bAnyBlock = true; }
+		}
+	}
+	SB_SCREEN(FColor::Orange, FString::Printf(TEXT("RailDebug BlockedBy:%s"), *BlockedText));
+
+	// 球の下にある物
+	FHitResult Under;
+	const bool bUnder = World->SweepSingleByChannel(Under, BallLocation, BallLocation - FVector(0.f, 0.f, 30.f), FQuat::Identity, Channel, Shape, Params, Responses);
+	if (bUnder)
+	{
+		DrawDebugLine(World, Under.ImpactPoint, Under.ImpactPoint + Under.ImpactNormal * 150.f, FColor::Yellow, false, -1.f, 0, 4.f);
+	}
+	SB_SCREEN(FColor::Orange, FString::Printf(TEXT("RailDebug Under: %s"), bUnder ? *Describe(Under) : TEXT("none")));
+
+	// レールの傾き（上りが +）と、曲がり具合（100cm で向きが何度変わるか）
+	const float Length = Spline->GetSplineLength();
+	const FVector T0 = Spline->GetDirectionAtDistanceAlongSpline(FMath::Clamp(Distance - 50.f, 0.f, Length), ESplineCoordinateSpace::World);
+	const FVector T1 = Spline->GetDirectionAtDistanceAlongSpline(FMath::Clamp(Distance + 50.f, 0.f, Length), ESplineCoordinateSpace::World);
+	const float Pitch = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Tangent.Z, -1.f, 1.f)));
+	const float Turn = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(T0, T1), -1.f, 1.f)));
+	SB_SCREEN(FColor::Orange, FString::Printf(TEXT("RailDebug Pitch %.1f deg  Turn %.1f deg/100cm"), Pitch, Turn));
+
+	// 引っかかっている（レールに沿った速さが 100 未満のまま 0.5 秒）間は、1秒に1回ログに出す
+	if (FMath::Abs(AlongSpeed) < 100.f)
+	{
+		const float Prev = StuckTime;
+		StuckTime += DeltaTime;
+		if (StuckTime >= 0.5f && FMath::FloorToInt(Prev - 0.5f) != FMath::FloorToInt(StuckTime - 0.5f))
+		{
+			SB_LOG(LogTemp, Warning, TEXT("BallMagnetRail %s: 引っかかり Dist %.0f  Speed %.0f  Pitch %.1f  Turn %.1f  Side %.0f  Gap %.0f  BlockedBy:%s  Under: %s"),
+				*GetName(), Distance, AlongSpeed, Pitch, Turn, LateralOffset, Gap, *BlockedText, bUnder ? *Describe(Under) : TEXT("none"));
+		}
+	}
+	else
+	{
+		StuckTime = 0.f;
+	}
+#endif
+}
+
+// [12/6] レールに沿った距離の目盛り・スプラインの点・見えない当たり判定の管を描く（bShowDebug のとき。選んでいるか、球が近いときだけ）
+void ABallMagnetRail::DrawRailMarkers() const
+{
+#if WITH_EDITOR
+	UWorld* World = GetWorld();
+	if (!bShowDebug || World == nullptr || Spline == nullptr || !BallDebug::IsScreenEnabled()) return;
+	bool bDraw = IsSelected();
+	if (!bDraw)
+	{
+		if (const APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0))
+		{
+			const FVector P = Pawn->GetActorLocation();
+			bDraw = FVector::Dist(Spline->FindLocationClosestToWorldLocation(P, ESplineCoordinateSpace::World), P) <= 2000.f;
+		}
+	}
+	if (!bDraw) return;
+
+	const float Length = Spline->GetSplineLength();
+	for (float D = 0.f; D <= Length; D += 100.f)
+	{
+		const FVector P = Spline->GetLocationAtDistanceAlongSpline(D, ESplineCoordinateSpace::World);
+		const FVector T = Spline->GetDirectionAtDistanceAlongSpline(D, ESplineCoordinateSpace::World);
+		const FVector N = GetBaseNormal(D, T);
+		DrawDebugPoint(World, P, 6.f, FColor::White, false, -1.f);
+		DrawDebugString(World, P + N * (RailRadius + 20.f), FString::Printf(TEXT("%.0f"), D), nullptr, FColor::White, 0.f, false, 1.f);
+		// 見えない当たり判定の管
+		DrawDebugCircle(World, P, RailRadius, 16, FColor::Green, false, -1.f, 0, 1.5f, N, FVector::CrossProduct(T, N), false);
+	}
+	const int32 NumPoints = Spline->GetNumberOfSplinePoints();
+	for (int32 I = 0; I < NumPoints; ++I)
+	{
+		const FVector P = Spline->GetLocationAtSplinePoint(I, ESplineCoordinateSpace::World);
+		const float D = Spline->GetDistanceAlongSplineAtSplinePoint(I);
+		DrawDebugPoint(World, P, 20.f, FColor::Magenta, false, -1.f);
+		DrawDebugString(World, P + FVector(0.f, 0.f, RailRadius + 60.f),
+			FString::Printf(TEXT("点 %d  Dist %.0f  (%.0f, %.0f, %.0f)"), I, D, P.X, P.Y, P.Z), nullptr, FColor::Magenta, 0.f, false, 1.2f);
 	}
 #endif
 }
@@ -481,14 +773,7 @@ void ABallMagnetRail::UpdateLightning(float DeltaTime)
 	const int32 Strands = FMath::Clamp(LightningStrands, 1, 8);
 	const float Radius = (bTwinPipes ? PipeRadius : RailRadius) + LightningOffset;
 	// [12/6] 2本のパイプのときは、雷を左右のパイプに交互に巻き付ける
-	float PipeHeight = 0.f;
-	if (bTwinPipes)
-	{
-		const float BallR = GetPipeBallRadius();
-		const float Touch = BallR + PipeRadius;
-		const float Half = PipeSpacing * 0.5f;
-		PipeHeight = RailRadius + BallR + ClingGap - FMath::Sqrt(FMath::Max(0.f, Touch * Touch - Half * Half));
-	}
+	const float PipeHeight = bTwinPipes ? GetPipeCenterHeight() : 0.f;
 
 	FVector CameraLocation = GetActorLocation() + FVector(0.f, 0.f, 1000.f);
 	if (const APlayerCameraManager* Camera = UGameplayStatics::GetPlayerCameraManager(this, 0))
@@ -521,7 +806,7 @@ void ABallMagnetRail::UpdateLightning(float DeltaTime)
 		}
 	}
 
-	const float Boost = bClinging ? ClingLightningBoost : 1.f;
+	const float Boost = (State == ERailState::Magnet) ? ClingLightningBoost : 1.f;
 	auto BuildSection = [&](int32 Section, float Width, UMaterialInstanceDynamic* MID, float Opacity)
 	{
 		if (Width <= 0.f || Opacity <= 0.f)

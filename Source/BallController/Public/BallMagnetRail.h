@@ -3,9 +3,12 @@
 // MF を押している間に、球がレールの中心から CaptureRadius 以内に入ると吸い付く。
 // 吸い付いている間は、球の速度をレールの向きだけに揃え、吸い付く位置（Twist カーブで決める、上・下・横）へ寄せる。
 // 球の重力のうちレールに沿う分は残すので、ループの上りでは遅くなる。SB を押すとレールに沿って加速する（SB の DataAsset の値を使う）。
-// MF を離すか、レールの端を過ぎると離れ、その勢いのまま飛ぶ。レールの周りには MF と同じ雷を描く。
+// MF を離すか、レールの端を過ぎると離れ、その勢いのまま飛ぶ（[12/6] 吸い付く側の近くで離したら、MF なしで乗っている状態に移る）。レールの周りには MF と同じ雷を描く。
 // MF・SB・Pawn のコードは変えず、このアクターが毎フレーム球の速度を書き換える。
-// [12/6] 見た目は2本の鉄パイプ（bTwinPipes。球が2本の間の溝に乗って見える）。当たり判定は RailRadius の管1本のまま。
+// [12/6] 見た目は2本の鉄パイプ（bTwinPipes。球が2本の間に乗って見える）。物理の当たり判定は使わず、乗っている球は見えない床を計算で支える。
+// [12/6] MF がなくても、近づくとレールの上に寄せて乗せ（bAutoRide）、あとは見えない床（レールに沿った面）の上を転がる。
+//        乗っている間の補正は横向きだけ（横の勢いを 0 にし、管の真上へ戻す）。上下には吸い付かないので、レールの下側では落ちる（宙返りは速ければ回れる）。
+//        bAllowMagnetCling のレールでは、MF を押している間は下になっても離れない。
 // [12/6] レールの周り（SafeZoneRadius 以内）と吸い付いている間は生存範囲（GameMode が IsInsideSafeZone で使う）。
 
 #pragma once
@@ -20,6 +23,7 @@ class UProceduralMeshComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class UMyPrimaryDataAsset;
+class ASteelBallPawn;
 
 UCLASS(PrioritizeCategories=("Rail"))
 class BALLCONTROLLER_API ABallMagnetRail : public AActor
@@ -32,9 +36,13 @@ public:
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void Tick(float DeltaTime) override;
 
-	// 球が今このレールに吸い付いているか
+	// 球が今このレールに MF で吸い付いているか
 	UFUNCTION(BlueprintPure, Category="Rail")
-	bool IsBallClinging() const { return bClinging; }
+	bool IsBallClinging() const { return State == ERailState::Magnet; }
+
+	// [12/6] 球が今このレールに MF なしで乗っているか（寄せている途中も含む）
+	UFUNCTION(BlueprintPure, Category="Rail")
+	bool IsBallRiding() const { return State == ERailState::Assist || State == ERailState::Riding; }
 
 	// [12/6] WorldLocation が、このレールの生存範囲（レールの中心から SafeZoneRadius 以内）にあるか。
 	// GameMode が、部屋の生存範囲と同じように使う（どの部屋にもレールにも入っていなければ死ぬ）
@@ -57,12 +65,12 @@ protected:
 
 	// ===== 見た目 =====
 
-	// 管の半径 (cm)
+	// 管の半径 (cm)。[12/6] 2本のパイプのときは、見えない当たり判定の管の半径（球は大きいので細くてよい）
 	UPROPERTY(EditAnywhere, Category="Rail", meta=(ClampMin="1.0"))
 	float RailRadius = 15.f;
 
 	// [12/6] オン（初期値）: 見た目を2本の鉄パイプにする（球は2本の間の溝に乗る）。オフ: 太い管1本。
-	// 当たり判定（bRailCollision）は、どちらでも RailRadius の管1本のまま
+	// 当たり判定（bRailCollision）は、どちらでも RailRadius の管1本（2本のパイプのときは見えない管）
 	UPROPERTY(EditAnywhere, Category="Rail")
 	bool bTwinPipes = true;
 
@@ -82,9 +90,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Rail")
 	TObjectPtr<UMaterialInterface> RailMaterial;
 
-	// オン: 管に当たり判定を付ける。オフ（初期値）: すり抜ける（下から近づいても頭をぶつけずに吸い付ける）
+	// オン（初期値）: レールを接地の判定（Visibility）に反応させる（RailRadius の見えない管1本）。乗っている間も鉄球の操作の力が効くように。
+	// [12/6] 物理の当たり判定としては使わない（球も物もすり抜ける。乗っている球は、コードが見えない床として支える）
 	UPROPERTY(EditAnywhere, Category="Rail")
-	bool bRailCollision = false;
+	bool bRailCollision = true;
 
 	// レールの向き（吸い付く位置の基準）や管の形を計算する間隔 (cm)。小さいほどなめらか
 	UPROPERTY(EditAnywhere, Category="Rail", AdvancedDisplay, meta=(ClampMin="2.0"))
@@ -92,8 +101,13 @@ protected:
 
 	// ===== 吸い付き =====
 
+	// [12/6] オン（初期値）: MF を押している間、CaptureRadius 以内に入った球を吸い付ける。
+	// 吸い付いている間は、宙返りでレールの下になっても MF を押していれば離れない。オフ: このレールでは MF は効かない
+	UPROPERTY(EditAnywhere, Category="Rail|Cling")
+	bool bAllowMagnetCling = true;
+
 	// MF を押している間、球の中心がレールの中心からこの距離 (cm) 以内に入ると吸い付く
-	UPROPERTY(EditAnywhere, Category="Rail|Cling", meta=(ClampMin="0.0"))
+	UPROPERTY(EditAnywhere, Category="Rail|Cling", meta=(ClampMin="0.0", EditCondition="bAllowMagnetCling"))
 	float CaptureRadius = 300.f;
 
 	// 吸い付いたときの、管の表面と球の表面の隙間 (cm)
@@ -110,8 +124,45 @@ protected:
 
 	// 吸い付く位置の角度。X = レールの始点 0 〜 終点 1、Y = 角度 (度)。0 = 上、180 = 下、90 / -90 = 横。
 	// 例: (0, 180) (0.3, 180) (0.45, 0) で「下に吸い付く → ねじれて上に移る」。キーがなければずっと 0（上）
+	// [12/6] MF で吸い付かないレール（bAllowMagnetCling オフ）では、ふつうは 0 のままにする（MF なしで乗る側も、この向きで決まる）
 	UPROPERTY(EditAnywhere, Category="Rail|Cling")
 	FRuntimeFloatCurve TwistCurve;
+
+	// ===== MF なしで乗る [12/6] =====
+
+	// オン（初期値）: MF がなくても、近づくとレールの上（吸い付く側）に寄せて乗せ、あとはパイプの当たり判定の上を転がる
+	UPROPERTY(EditAnywhere, Category="Rail|Ride")
+	bool bAutoRide = true;
+
+	// 球の中心がレールの中心からこの距離 (cm) 以内に入ると、乗せる
+	UPROPERTY(EditAnywhere, Category="Rail|Ride", meta=(ClampMin="0.0", EditCondition="bAutoRide"))
+	float RideCaptureRadius = 300.f;
+
+	// レールの中心から見て、球が「吸い付く側」からこの角度 (度) 以内にいるときだけ乗せる（横や下からは乗らない）
+	UPROPERTY(EditAnywhere, Category="Rail|Ride", meta=(ClampMin="0.0", ClampMax="180.0", EditCondition="bAutoRide"))
+	float RideBoardAngle = 75.f;
+
+	// オン（初期値）: 球が空中にいるときだけ乗せる（レールの横の床を転がっている球を吸い上げないように）。
+	// ただし、管に触れている（管の上で接地している）球は、接地していても乗せる
+	UPROPERTY(EditAnywhere, Category="Rail|Ride", meta=(EditCondition="bAutoRide"))
+	bool bBoardOnlyInAir = true;
+
+	// 乗せるときに寄せる動きは、乗る位置までの距離 (cm) がこれより小さくなったら終わり、あとは物理で転がる
+	UPROPERTY(EditAnywhere, Category="Rail|Ride", meta=(ClampMin="0.0", EditCondition="bAutoRide"))
+	float RideArriveDistance = 15.f;
+
+	// 転がっている間に、乗る位置から球がこの距離 (cm) より離れたら降りたことにする（宙返りの上で遅くて落ちたときなど）
+	UPROPERTY(EditAnywhere, Category="Rail|Ride", meta=(ClampMin="0.0", EditCondition="bAutoRide"))
+	float RideBreakDistance = 60.f;
+
+	// 乗っている間、球の横のずれ (cm) × この値 の速さで、管の真上へ戻す (1/秒)。太い球が細い管から左右に転げ落ちないように。
+	// 乗っている間の補正はこの横向きだけ（上下には吸い付かず、進む速さも変えない。SB の加速は別）
+	UPROPERTY(EditAnywhere, Category="Rail|Ride", meta=(ClampMin="0.0", EditCondition="bAutoRide"))
+	float RideCenteringRate = 10.f;
+
+	// 管の真上へ戻す速さの上限 (cm/秒)。これ以外の横向きの勢いは 0 にする
+	UPROPERTY(EditAnywhere, Category="Rail|Ride", meta=(ClampMin="0.0", EditCondition="bAutoRide"))
+	float RideCenteringMaxSpeed = 300.f;
 
 	// ===== SB の加速 =====
 
@@ -174,7 +225,10 @@ private:
 	TArray<FVector> SampleNormals;
 	float SampleStep = 20.f;
 
-	bool bClinging = false;
+	// [12/6] 球とこのレールの関係。None = 乗っていない、Magnet = MF で吸い付いている、
+	// Assist = MF なしで乗せるために寄せている途中、Riding = MF なしでパイプの上を物理で転がっている
+	enum class ERailState : uint8 { None, Magnet, Assist, Riding };
+	ERailState State = ERailState::None;
 
 	// 同時に吸い付けるのは1本だけ
 	static TWeakObjectPtr<ABallMagnetRail> ClingingRail;
@@ -203,10 +257,29 @@ private:
 	// Twist をかける前の基準の上方向
 	FVector GetBaseNormal(float Distance, const FVector& Tangent) const;
 	float GetTwistDegrees(float Distance) const;
+	// [12/6] 吸い付いている・乗っているときの、球の中心の「レールの中心からの高さ」（当たり判定の管の上に乗る高さ + ClingGap）
+	float GetClingHeight(float BallRadius) const;
+	// [12/6] 見た目の2本のパイプの中心の、レールの中心からの高さ（メッシュと雷が使う）
+	float GetPipeCenterHeight() const;
+	// [12/6] SB を押していれば、レールに沿った速さ AlongSpeed を加速する。戻り値は最高速度（押していなければ 0）
+	float ApplyBoost(const ASteelBallPawn* Ball, float DeltaTime, float& AlongSpeed) const;
 	// [12/6] 2本のパイプの高さを決めるときの球の半径（TuningData の BallDiameter の半分。空なら 50）
 	float GetPipeBallRadius() const;
 	// [12/6] 選んでいるレールの生存範囲をエディタのビューポートに描く
 	void DrawSafeZoneInEditor() const;
+	// [12/6] 引っかかる原因を調べる表示: 進む向きをふさぐ物・球の下の物・レールの傾きと曲がり（bShowDebug のとき）
+	void DrawRideDebug(const ASteelBallPawn* Ball, const UPrimitiveComponent* Body, float Distance, const FVector& Tangent,
+		float AlongSpeed, float Gap, float LateralOffset, float DeltaTime);
+	// [12/6] 距離の目盛り（100cm ごと）・スプラインの点・見えない当たり判定の管を描く（bShowDebug のとき）
+	void DrawRailMarkers() const;
+	// [12/6] 引っかかっている（遅いまま）時間。ログを1秒に1回出すため
+	float StuckTime = 0.f;
+	// [12/6] 乗っている間の、レールの上の位置（始点からの距離）と、そこでのレールの向き（前のフレームの値）
+	float TrackedDistance = 0.f;
+	FVector TrackedTangent = FVector::ForwardVector;
+	bool bHasTrackedDistance = false;
+	// [12/6] LastDistance の前後 Window (cm) の中だけで、球に一番近いレールの位置を探す
+	float FindTrackedDistance(const FVector& WorldLocation, float LastDistance, float Window) const;
 
 	void UpdateCling(float DeltaTime);
 	void Release();
