@@ -63,7 +63,13 @@ bool ABallGameMode::RespawnPlayer(AController* Controller)
 
 // [Claude] ここから
 APlayerStart* ABallGameMode::GetCurrentCheckpoint() const { return CurrentCheckpoint.Get(); }
-void ABallGameMode::SetCurrentCheckpoint(APlayerStart* Checkpoint) { CurrentCheckpoint = Checkpoint; }
+// [Claude]
+void ABallGameMode::SetCurrentCheckpoint(APlayerStart* Checkpoint)
+{
+	const bool bChanged = CurrentCheckpoint.Get() != Checkpoint;
+	CurrentCheckpoint = Checkpoint;
+	if (bChanged && Checkpoint != nullptr) OnCheckpointChanged.Broadcast(Checkpoint);
+}
 
 // [Claude 12/6]
 void ABallGameMode::PlayCheckpointSound()

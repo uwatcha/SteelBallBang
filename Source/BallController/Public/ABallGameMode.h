@@ -11,6 +11,8 @@ class USoundBase; // [Claude 12/6]
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnPawnDied, AController*);
 // [Claude] 鉄球が復活した（チェックポイントで出し直した）ときの通知。死んだら元に戻したいギミックが受け取る
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnPlayerRespawned, AController*);
+// [Claude] 今のチェックポイントが別のチェックポイントに変わったときの通知（鉄球のフキダシが受け取る。ワープでは呼ばない）
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnCheckpointChanged, APlayerStart*);
 
 UCLASS()
 class BALLCONTROLLER_API ABallGameMode : public AGameModeBase
@@ -27,6 +29,8 @@ class BALLCONTROLLER_API ABallGameMode : public AGameModeBase
 		FOnPawnDied OnPawnDied;
 		// [Claude] 鉄球が復活したときに通知する（崩れる床などを元に戻すときに使う）
 		FOnPlayerRespawned OnPlayerRespawned;
+		// [Claude] 鉄球がチェックポイントの箱に入って、今のチェックポイントが変わったときに通知する
+		FOnCheckpointChanged OnCheckpointChanged;
 
 		// [Claude] ここから
 		// Delay 秒たったら RespawnPlayer する。鉄球が落ちて死んだときに呼ぶ（秒数は鉄球の DataAsset の RespawnDelay）
