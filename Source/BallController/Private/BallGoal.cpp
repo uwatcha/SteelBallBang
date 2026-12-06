@@ -11,6 +11,11 @@
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/BoxComponent.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/SkyLight.h"
+#include "EngineUtils.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
@@ -69,12 +74,15 @@ void ABallGoal::BeginPlay()
 	CannonMesh->SetHiddenInGame(true);
 }
 
-void ABallGoal::UpdateCannonLayout(float RiseAlpha)
+void ABallGoal::UpdateCannonLayout(float RiseAlpha, float TiltAlpha, FRotator ShakeOffset)
 {
 	// 砲身の向き: このアクターの X の方へ、水平から LaunchAngle 度上を向く（円柱の Z 軸をその向きに合わせる）
-	const float Rad = FMath::DegreesToRadians(FMath::Clamp(LaunchAngle, 0.f, 90.f));
+	// 傾き: TiltAlpha 0＝真上（90 度）、1＝LaunchAngle
+	const float Angle = FMath::Lerp(90.f, FMath::Clamp(LaunchAngle, 0.f, 90.f), FMath::Clamp(TiltAlpha, 0.f, 1.f));
+	const float Rad = FMath::DegreesToRadians(Angle);
 	const FVector LocalDir(FMath::Cos(Rad), 0.f, FMath::Sin(Rad));
-	CannonPivot->SetRelativeRotation(FRotationMatrix::MakeFromZ(LocalDir).Rotator());
+	const FQuat Base = FRotationMatrix::MakeFromZ(LocalDir).ToQuat();
+	CannonPivot->SetRelativeRotation(Base * ShakeOffset.Quaternion());
 	CannonPivot->SetRelativeLocation(CannonOffset - FVector(0.f, 0.f, RiseDepth * (1.f - RiseAlpha)));
 
 	// 標準の円柱は直径 100・高さ 100 で中心が原点なので、根元が CannonPivot に来るように半分ずらす
@@ -110,6 +118,7 @@ void ABallGoal::Tick(float DeltaSeconds)
 	}
 
 	PhaseTime += DeltaSeconds;
+	UpdateNight(DeltaSeconds);
 
 	switch (Phase)
 	{
@@ -121,11 +130,40 @@ void ABallGoal::Tick(float DeltaSeconds)
 			CannonMesh->SetHiddenInGame(false);
 			if (CannonRiseSound) UGameplayStatics::PlaySoundAtLocation(this, CannonRiseSound, CannonPivot->GetComponentLocation(), SoundVolume);
 		}
+		// 時刻: せり上がり切る → 待つ → 傾く → 傾き切る → 待つ → 発射。傾くのはせり上がり切ってから
+		const float RiseEnd = RiseStartDelay + RiseTime;
+		const float TiltStart = RiseEnd + AfterRiseWait;
+		const float TiltEnd = TiltStart + TiltTime;
 		const float Alpha = FMath::Clamp((PhaseTime - RiseStartDelay) / FMath::Max(RiseTime, 0.01f), 0.f, 1.f);
-		UpdateCannonLayout(FMath::InterpEaseInOut(0.f, 1.f, Alpha, 2.f));
-		LookTarget = GetMuzzleLocation();
-		if (PhaseTime >= RiseStartDelay + RiseTime + LaunchDelay)
+		const float TiltAlpha = TiltTime > 0.f ? FMath::Clamp((PhaseTime - TiltStart) / TiltTime, 0.f, 1.f) : (PhaseTime >= TiltStart ? 1.f : 0.f);
+
+		// ガチャン: せり上がり切った瞬間と、傾き切った瞬間に震えを始める
+		if (!bRiseShakeDone && PhaseTime >= RiseEnd) { bRiseShakeDone = true; ShakeTime = 0.f; }
+		if (!bTiltShakeDone && PhaseTime >= TiltEnd) { bTiltShakeDone = true; ShakeTime = 0.f; }
+		FRotator Shake = FRotator::ZeroRotator;
+		if (ShakeTime >= 0.f)
 		{
+			ShakeTime += DeltaSeconds;
+			if (ShakeTime >= ShakeDuration)
+			{
+				ShakeTime = -1.f;
+			}
+			else
+			{
+				// だんだん弱くなる正弦の揺れ（ピッチとロールをずらして、ガタガタ感を出す）
+				const float Phase01 = ShakeTime / ShakeDuration;
+				const float Amp = ShakeAngle * (1.f - Phase01);
+				const float W = 2.f * PI * ShakeCycles * Phase01;
+				Shake = FRotator(Amp * FMath::Sin(W), 0.f, Amp * FMath::Cos(W * 1.3f));
+			}
+		}
+		UpdateCannonLayout(FMath::InterpEaseInOut(0.f, 1.f, Alpha, 2.f), FMath::InterpEaseInOut(0.f, 1.f, TiltAlpha, 2.f), Shake);
+		LookTarget = GetMuzzleLocation();
+		if (PhaseTime >= TiltEnd + LaunchDelay)
+		{
+			// 発射の向きがぶれないよう、震えを止めて向きを元に戻してから撃つ
+			ShakeTime = -1.f;
+			UpdateCannonLayout(1.f, 1.f);
 			Launch();
 		}
 		break;
@@ -223,6 +261,7 @@ void ABallGoal::StartClear()
 	}
 
 	if (ClearSound) UGameplayStatics::PlaySound2D(this, ClearSound, SoundVolume);
+	PrepareNight();
 }
 
 void ABallGoal::Launch()
@@ -340,4 +379,68 @@ void ABallGoal::UpdateCamera(float DeltaSeconds, bool bSnap)
 		? Desired
 		: FMath::RInterpTo(ActiveCamera->GetActorRotation(), Desired, DeltaSeconds, CameraTrackSpeed);
 	ActiveCamera->SetActorRotation(NewRotation);
+}
+
+void ABallGoal::PrepareNight()
+{
+	if (!bNightSky) return;
+	UWorld* World = GetWorld();
+	if (!SunLight)
+	{
+		for (TActorIterator<ADirectionalLight> It(World); It; ++It)
+		{
+			ULightComponent* L = It->GetLightComponent();
+			if (!SunLight) SunLight = *It;
+			if (Cast<UDirectionalLightComponent>(L) && Cast<UDirectionalLightComponent>(L)->IsUsedAsAtmosphereSunLight())
+			{
+				SunLight = *It;
+				break;
+			}
+		}
+	}
+	if (!SkyLightActor)
+	{
+		for (TActorIterator<ASkyLight> It(World); It; ++It) { SkyLightActor = *It; break; }
+	}
+	if (SunLight)
+	{
+		InitialSunRotation = SunLight->GetActorRotation();
+		InitialSunIntensity = SunLight->GetLightComponent()->Intensity;
+		if (SunLight->GetRootComponent()->Mobility != EComponentMobility::Movable)
+		{
+			SB_LOG(LogTemp, Warning, TEXT("BallGoal: 太陽の Mobility が Movable ではないため夜になりません"));
+		}
+	}
+	if (SkyLightActor)
+	{
+		InitialSkyLightIntensity = SkyLightActor->GetLightComponent()->Intensity;
+	}
+	bNightReady = true;
+}
+
+void ABallGoal::UpdateNight(float DeltaSeconds)
+{
+	if (!bNightSky || !bNightReady) return;
+	NightTime += DeltaSeconds;
+	const float Alpha = FMath::SmoothStep(0.f, 1.f, FMath::Clamp(NightTime / FMath::Max(NightTransitionTime, 0.01f), 0.f, 1.f));
+
+	if (SunLight && SunLight->GetRootComponent()->Mobility == EComponentMobility::Movable)
+	{
+		FRotator R = InitialSunRotation;
+		R.Pitch = FMath::Lerp(InitialSunRotation.Pitch, NightSunPitch, Alpha);
+		SunLight->SetActorRotation(R);
+		SunLight->GetLightComponent()->SetIntensity(FMath::Lerp(InitialSunIntensity, InitialSunIntensity * NightSunIntensityScale, Alpha));
+	}
+	if (SkyLightActor && SkyLightActor->GetRootComponent()->Mobility == EComponentMobility::Movable)
+	{
+		USkyLightComponent* SL = SkyLightActor->GetLightComponent();
+		SL->SetIntensity(FMath::Lerp(InitialSkyLightIntensity, InitialSkyLightIntensity * NightSkyLightScale, Alpha));
+		// 空の色が変わるので Sky Light を作り直す（重いので間引く。夜になりきったら止める）
+		SkyRecaptureTimer += DeltaSeconds;
+		if (SkyRecaptureTimer >= SkyRecaptureInterval && NightTime <= NightTransitionTime + SkyRecaptureInterval)
+		{
+			SkyRecaptureTimer = 0.f;
+			SL->RecaptureSky();
+		}
+	}
 }

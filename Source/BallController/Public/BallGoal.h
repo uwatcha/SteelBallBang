@@ -1,7 +1,7 @@
 // Author: Claude（ファイル全体を Claude が実装。README.md「実装者の記録」参照）
 // ゴールの穴とクリア演出。鉄球が Goal Area の箱に入るとクリアになり、次の順に進む。
 //  1. 鉄球を止めて隠し（砲身の中に入った扱い）、演出用のカメラに切り替える（位置は固定、向きは鉄球を追う）
-//  2. 穴から砲身がせり上がり、Launch Angle 度で鉄球を発射する
+//  2. 穴から砲身が真上を向いたまませり上がり、ガチャンと震えて待ち、Launch Angle まで傾いてまた震え、鉄球を発射する
 //  3. Explode Height まで上がったら鉄球が爆発して花火。そのあたりで花火が上がり続ける
 //  4. タイトルロゴをバン！と出し、そのままスタッフロールとして上へスクロールする（UBallCreditsWidget）
 //  5. 流れ終わったら暗転して Title Level を開く
@@ -17,6 +17,8 @@
 #include "BallGoal.generated.h"
 
 class ACameraActor;
+class ADirectionalLight;
+class ASkyLight;
 class ASteelBallPawn;
 class UBoxComponent;
 class UNiagaraSystem;
@@ -109,9 +111,29 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon", meta=(ClampMin="0.01", Units="s"))
 	float RiseTime = 1.5f;
 
-	// せり上がり終わってから発射するまでの秒数
+	// せり上がり切ってから（ガチャンと震えてから）、傾き始めるまでの待ち時間
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon", meta=(ClampMin="0.0", Units="s"))
+	float AfterRiseWait = 0.5f;
+
+	// 真上から Launch Angle まで傾けるのにかける秒数
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon", meta=(ClampMin="0.0", Units="s"))
+	float TiltTime = 0.8f;
+
+	// Launch Angle まで傾き切ってから（ガチャンと震えてから）、発射するまでの待ち時間
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon", meta=(ClampMin="0.0", Units="s"))
 	float LaunchDelay = 0.5f;
+
+	// ガチャンと震える強さ（最大の振れ幅、度）。0 で震えない
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon", meta=(ClampMin="0.0", Units="deg"))
+	float ShakeAngle = 3.f;
+
+	// 震えが収まるまでの秒数（だんだん弱くなる）
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon", meta=(ClampMin="0.01", Units="s"))
+	float ShakeDuration = 0.3f;
+
+	// 震えている間に何往復するか（多いほど細かく震える）
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon", meta=(ClampMin="0.0"))
+	float ShakeCycles = 4.f;
 
 	// ===== Flight =====
 
@@ -171,6 +193,40 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Credits", AdvancedDisplay)
 	TSubclassOf<UBallCreditsWidget> CreditsWidgetClass;
 
+	// ===== Night（クリアになったら空を夜にする） =====
+
+	// オンなら、クリア演出が始まったときから空を夜に変えていく
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Night")
+	bool bNightSky = true;
+
+	// 夜になりきるまでの秒数
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Night", meta=(EditCondition="bNightSky", ClampMin="0.01", Units="s"))
+	float NightTransitionTime = 8.f;
+
+	// 太陽（Directional Light）の最終的なピッチ角。マイナスは空の上にある、プラスは地平線の下に沈んだ状態（夜）
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Night", meta=(EditCondition="bNightSky", Units="deg"))
+	float NightSunPitch = 20.f;
+
+	// 夜の太陽の強さ（元の強さに対する倍率）。0 で真っ暗
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Night", meta=(EditCondition="bNightSky", ClampMin="0.0"))
+	float NightSunIntensityScale = 0.f;
+
+	// 夜の Sky Light の強さ（元の強さに対する倍率）。大きいほど夜が明るい
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Night", meta=(EditCondition="bNightSky", ClampMin="0.0"))
+	float NightSkyLightScale = 0.1f;
+
+	// Sky Light を作り直す間隔（秒）。短いと重い。Sky Light が Real Time Capture なら関係ない
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Night", meta=(EditCondition="bNightSky", ClampMin="0.05", Units="s"))
+	float SkyRecaptureInterval = 0.25f;
+
+	// 動かす太陽。空なら、レベルの Directional Light を自動で探す（Atmosphere Sun Light を優先）。Mobility は Movable にする
+	UPROPERTY(EditInstanceOnly, BlueprintReadWrite, Category="Goal|Night")
+	TObjectPtr<ADirectionalLight> SunLight;
+
+	// 暗くする Sky Light。空ならレベルの最初の Sky Light を自動で探す。Mobility は Movable にする
+	UPROPERTY(EditInstanceOnly, BlueprintReadWrite, Category="Goal|Night")
+	TObjectPtr<ASkyLight> SkyLightActor;
+
 	// ===== End =====
 
 	// スタッフロールが終わってから暗転しきるまでの秒数（暗転しきったら Title Level を開く）
@@ -226,6 +282,10 @@ private:
 	float PhaseTime = 0.f;
 	bool bCleared = false;
 	bool bCannonShown = false;
+	bool bRiseShakeDone = false;
+	bool bTiltShakeDone = false;
+	// 震えが始まってからの秒数（負なら震えていない）
+	float ShakeTime = -1.f;
 	bool bCreditsShown = false;
 	float NextFireworkTime = 0.f;
 
@@ -246,8 +306,19 @@ private:
 
 	FTimerHandle OpenLevelTimer;
 
+	// 夜への変化（クリアになってからの経過秒数と、元の値）
+	float NightTime = 0.f;
+	float SkyRecaptureTimer = 0.f;
+	bool bNightReady = false;
+	FRotator InitialSunRotation = FRotator::ZeroRotator;
+	float InitialSunIntensity = 0.f;
+	float InitialSkyLightIntensity = 0.f;
+	void PrepareNight();
+	void UpdateNight(float DeltaSeconds);
+
 	// 砲身の向き・大きさ・せり上がり具合（0＝隠れている、1＝せり上がりきった）を反映する
-	void UpdateCannonLayout(float RiseAlpha);
+	// TiltAlpha: 0＝真上、1＝Launch Angle。ShakeOffset は震えの分の回転（度）
+	void UpdateCannonLayout(float RiseAlpha, float TiltAlpha = 1.f, FRotator ShakeOffset = FRotator::ZeroRotator);
 	FVector GetMuzzleLocation() const;
 	bool IsBallInGoalArea(const AActor* InBall) const;
 	void UpdateCamera(float DeltaSeconds, bool bSnap);

@@ -19,9 +19,11 @@ FBallCreditsData::FBallCreditsData()
 	TitleFont = FCoreStyle::GetDefaultFontStyle("Bold", 96);
 	CreditsFont = FCoreStyle::GetDefaultFontStyle("Regular", 36);
 	CreditsText = NSLOCTEXT("BallCredits", "DefaultCredits",
-		"Game Design / Programming\n(Your Name)\n\n\n"
+		"Game Design / Programming\nuwatcha\n\n\n"
 		"Coding Assistant\nClaude (Anthropic)\n\n\n"
+		"Emoji\nNoto Emoji (Google)\nApache License 2.0 / SIL Open Font License 1.1\n\n\n"
 		"Logo Font\nBungee (SIL Open Font License)\n\n\n"
+		"UI Font\nM PLUS Rounded 1c (SIL Open Font License)\n\n\n"
 		"Made with\nUnreal Engine 5\n\n\n\n"
 		"Thank you for playing!");
 }

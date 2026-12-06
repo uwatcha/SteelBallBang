@@ -86,7 +86,7 @@
 | `Scripts/MakeControlsPanel.py` / `Content/UI/T_ControlsPanel.png` | Claude | ファイル全体（起動時に出す操作説明パネルの画像。黒背景・白線のピクトグラム風で「Use Mouse」・マウスを握る手・or・トラックパッドを触る手。ユーザーの手描きラフをもとに SVG を書いて PNG にした。文字は丸ゴシック Nunito ExtraBold、線は同じ太さで丸い端、手は指の間に隙間のない一筆書きの輪郭。スレッド『操作説明パネルの作成』12/4） |
 | `Scripts/MakeTitleLogo.py` / `Content/UI/T_TitleLogo.png` | Claude | ファイル全体（タイトル画面のロゴ。画像生成AIは使わず、無料フォント Bungee（SIL OFL）の白文字・黒縁と、円・多角形・線の図形を Pillow で描いた。「!!」の点が鉄球、右上へ飛ぶ鉄球とギザギザの爆発は User の手描きラフをもとに描き、影・大きさ・位置・線の見せ方は User が複数案から選んで調整。スレッド『タイトルロゴを作る』12/4〜12/5）。文字が画像の中心に来るよう左に透明な余白 294px を足した（文字が中央より約30px 左）（スレッド『タイトル画面を作る』12/6） |
 | `Public/BallTitleWidget.h` / `Private/BallTitleWidget.cpp` / `Public/BallTitleGameMode.h` / `Private/BallTitleGameMode.cpp` | Claude | ファイル全体（タイトル画面。`UBallTitleWidget` は上にゲームロゴ（未設定なら仮の文字）、その下に GAME START ボタン、下にトラックパッドで遊べる案内（画像と文字）を C++ で組むウィジェット。中身 `FBallTitleScreenData`。`ABallTitleGameMode` はタイトルのレベル用の GameMode で、鉄球を出さずにタイトル画面を出し、GAME START で `GameLevel` を開く。スレッド『タイトル画面を作る』12/4） |
-| `Public/BallGoal.h` / `Private/BallGoal.cpp` / `Public/BallCreditsWidget.h` / `Private/BallCreditsWidget.cpp` | Claude | ファイル全体（ゴールの穴とクリア演出。鉄球が Goal Area に入ると、カメラを切り替え、砲身がせり上がって鉄球を打ち上げ、花火、タイトルロゴ＋スタッフロール、暗転して Title Level へ。スレッド『クリア演出を作る』12/6） |
+| `Public/BallGoal.h` / `Private/BallGoal.cpp` / `Public/BallCreditsWidget.h` / `Private/BallCreditsWidget.cpp` | Claude | ファイル全体（ゴールの穴とクリア演出。鉄球が Goal Area に入ると、カメラを切り替え、砲身がせり上がって鉄球を打ち上げ、花火、タイトルロゴ＋スタッフロール、暗転して Title Level へ。スレッド『クリア演出を作る』12/6。クリア時に空を夜にする処理 Night を追加 12/7。砲身は真上でせり上がり→ガチャンと震え→傾く→震える→発射の流れに変更 [Claude 12/7]） |
 | `Config/DefaultGameUserSettings.ini` | Claude | ファイル全体（パッケージ版を起動時にボーダーレス全画面（WindowedFullscreen、デスクトップ解像度）で開く既定値。`Version` はエンジンの `UE_GAMEUSERSETTINGS_VERSION`（5.7 では 5）に合わせる。スレッド『強制で全画面表示にする』12/6） |
 | `Build/Mac/Resources/Info.Template.plist`（.gitignore で Build/ ごと対象外） | UE Template | `NSHighResolutionCapable` を `false` → `true` に変更（パッケージ版がRetinaの半分の解像度で描かれ、カーソルなどがぼやける問題。plist は1行目に XML 宣言が必要なので、印のコメントは2行目。スレッド『ビルド版でカーソルの解像度が下がる原因を調べる』12/6） |
 | `BallController.h` / `BallController.cpp` / `*.Target.cs` | UE Template | なし |
@@ -100,9 +100,28 @@
 
 設計や不具合の原因について Claude に相談し、ヒントをもとに自分で書いた部分は「User」としています。相談の内容は、下の「AI への相談と自分の決定の記録」にまとめています。
 
-## クレジット（外部の素材）
+## Credits / Licenses（外部の素材）
 
-- **絵文字の画像（フキダシ）:** [Noto Emoji](https://github.com/googlefonts/noto-emoji) © Google LLC。リポジトリのライセンスは SIL Open Font License 1.1（README には「画像は Apache License 2.0」とも書かれている）。どちらも商用のゲームでの利用・改変ができる。元の PNG とライセンスの文は `Content/UI/Emoji/Source/`（`LICENSE`）。ゲームを配布するときは、ライセンスの文を同梱するか、スタッフロールに載せる
+ゲーム内のスタッフロール（`BallCreditsWidget` の既定値）にも同じ内容を載せています。
+
+| 素材 | 使っている場所 | ライセンス | 表記 |
+| --- | --- | --- | --- |
+| [Noto Emoji](https://github.com/googlefonts/noto-emoji)（© Google LLC） | フキダシの絵文字（`Content/UI/Emoji/Source/`） | リポジトリの README は「画像は Apache License 2.0、フォントは SIL OFL 1.1」としている。どちらも商用利用・改変が可能 | 必須ではないが、Apache 2.0 はライセンス文の同梱と著作権表示の保持を求めるため、載せる |
+| [Bungee](https://github.com/djrrb/Bungee)（© The Bungee Project Authors） | タイトルロゴ画像 `T_TitleLogo` の文字（Pillow で画像にしたもの。フォント自体は同梱していない） | SIL OFL 1.1 | 画像にした文字には不要。礼儀として載せる |
+| [M PLUS Rounded 1c](https://github.com/google/fonts/tree/main/ofl/mplusrounded1c)（© The M+ Project Authors） | 能力パネルなどの UI フォント（`Content/UI/Fonts/`。パッケージに含まれる） | SIL OFL 1.1 | フォントを同梱して配布するので、著作権表示とライセンス文を付ける（下の「ライセンス文」） |
+| Fab / Quixel Megascans の素材（`Content/Fab/Megascans/`） | 鉄球・鉄の箱の材質 | Fab 標準ライセンス | 表記は不要。ゲームに組み込んだ配布は可、素材そのものの単独での再配布は不可。**公開リポジトリには含めない**（`submission-plan` の手順で除く） |
+| Unreal Engine（Epic Games） | エンジン、テンプレートのアセット（`LevelPrototyping` など） | UE の EULA | 表記は不要。「Made with Unreal Engine」を載せる |
+| Claude（Anthropic） | コード・画像の制作支援 | | 本 README の「実装者の記録」のとおり、AI が書いた部分を明記する |
+
+自作の画像（`T_ControlsPanel`、`T_TitleLogo` など）は Claude が Pillow で描いたもので、画像生成 AI は使っていません。
+
+### ライセンス文
+
+- Noto Emoji / Bungee / M PLUS Rounded 1c の SIL Open Font License 1.1 の全文: `Content/UI/Emoji/Source/LICENSE`（Noto Emoji 付属。OFL は全フォント共通の文面で、著作権者の行だけが違う）
+- 配布物（itch.io の zip など）には、このファイルと次の著作権表示を同梱する:
+  - Noto Emoji: Copyright 2013 Google LLC
+  - Bungee: Copyright 2023 The Bungee Project Authors (https://github.com/djrrb/Bungee)
+  - M PLUS Rounded 1c: Copyright 2016 The M+ Project Authors
 
 ## AI への相談と自分の決定の記録
 
