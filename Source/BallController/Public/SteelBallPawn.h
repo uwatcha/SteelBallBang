@@ -1,4 +1,4 @@
-// Author: User + Claude（User 主体。一部 Claude が実装。README.md「実装者の記録」参照）
+// Author: User + Claude（User 主体。一部 Claude が実装。README.md「実装者の記録」参照。メンバーごとの作者は「// --- [User] ---」「// --- [Claude] ---」の区切りを参照）
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
@@ -14,15 +14,18 @@ class UInputMappingContext;
 class UInputAction;
 class UMyPrimaryDataAsset;
 
+// [User + Claude] クラスは User。UCLASS の PrioritizeCategories は Claude
 UCLASS(PrioritizeCategories=("Parameter"))
 class BALLCONTROLLER_API ASteelBallPawn : public APawn
 {
 	GENERATED_BODY()
 
 public:
+	// --- [User] ---
 	ASteelBallPawn();
 
 private:
+	// --- [User] ---
 	UPROPERTY()
 	UPrimitiveComponent* SphereMesh;
 	
@@ -39,6 +42,7 @@ private:
 	// カーソルが中心点にある時にForceを0にするためのフラグ
 	bool bIsForceEnabled;
 	
+	// --- [Claude] ---
 	// [Claude] 速度の上限を MaxSpeed の何倍にするか。SetMaxSpeedRate() で設定する
 	float MaxSpeedRate = 1.f;
 	
@@ -50,6 +54,7 @@ private:
 	bool bBlockedUp = false;
 	bool bBlockedDown = false;
 	
+	// --- [User] ---
 	// 調整値をまとめたDataAsset (ForceVectorScale, UseAcceleration, Mass など)
 	// パラメータは全てDataAssetで調整し、ApplyTuningData() で下のフィールドにコピーされる
 	UPROPERTY(EditAnywhere, Category="Parameter")
@@ -80,6 +85,7 @@ private:
 	float LinearDamping = 10;
 	UPROPERTY(VisibleAnywhere, Category="Parameter|FromTuningData")
 	float AngularDamping = 10;
+	// --- [Claude] ---
 	// 中心点にある時に使うDampingの種類
 	UPROPERTY(VisibleAnywhere, Category="Parameter|FromTuningData")
 	ESteelBallDampType DampType = ESteelBallDampType::Angular;
@@ -93,12 +99,14 @@ private:
 	UPROPERTY(VisibleAnywhere, Category="Parameter|FromTuningData")
 	float GravityZ = -980.f;
 	
+	// --- [User] ---
 	// TuningDataの値を上のフィールドにコピーする
 	void ApplyTuningData();
 	
 	// Meshにエディタでのパラメータの変更を適用する
 	void ApplySphereMeshMass() const;
 	
+	// --- [Claude] ---
 	// [Claude] DataAssetの BallDiameter に合わせて鉄球を拡大縮小する。底の高さは保つ
 	void ApplyBallSize();
 	
@@ -134,6 +142,7 @@ private:
 
 	
 protected:
+	// --- [User] ---
 	virtual void PossessedBy(AController*) override;
 	
 	virtual void BeginPlay() override;
@@ -141,10 +150,12 @@ protected:
 	// エディタ上で配置・変更された時にも呼ばれる。詳細パネルの表示に反映するため
 	virtual void OnConstruction(const FTransform& Transform) override;
 	
+	// --- [Claude] ---
 	// [Claude] UE 標準の入力の登録場所。鉄球に付いている能力（UBallAbilityComponent）のキーをここで登録する
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 
 public:	
+	// --- [User] ---
 	virtual void Tick(float DeltaTime) override;
 	
 	void Move(const FVector2D& InputVector) const;
@@ -157,6 +168,7 @@ public:
 	/// カーソルが中心点から出た時 or 入った時に呼び出されるように、デリゲートに登録する想定
 	void SetIsForceEnabled(bool bIsEnabled) { bIsForceEnabled = bIsEnabled; }
 	
+	// --- [Claude] ---
 	/// [Claude] 速度の上限を MaxSpeed の何倍にするか (0〜1)。CursorController がカーソルの距離から毎フレーム設定する
 	void SetMaxSpeedRate(float Rate) { MaxSpeedRate = FMath::Max(0.f, Rate); }
 	/// [Claude] 今の速度の上限 (MaxSpeed * MaxSpeedRate * 能力などの倍率)
@@ -183,9 +195,11 @@ public:
 	/// [Claude] BlockUphillForce が効いている間は、力のうち消す向きの成分を取り除いて返す（操作の力・スピードブースターの力に使う）
 	FVector RemoveBlockedUphillForce(const FVector& Force) const;
 	
+	// --- [User + Claude] Die() の宣言は User、説明と中身は Claude ---
 	// [Claude] 死ぬ。カメラをその場に残し、鉄球は操作できないまま落ち続ける（消すのはリスポーンのとき）
 	void Die();
 	
+	// --- [Claude] ---
 	// [Claude] 死んでいるか
 	bool IsDead() const { return bIsDead; }
 	

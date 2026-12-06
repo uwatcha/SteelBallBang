@@ -1,4 +1,4 @@
-// Author: User + Claude（User 主体。一部 Claude が実装。README.md「実装者の記録」参照）
+// Author: User + Claude（User 主体。一部 Claude が実装。README.md「実装者の記録」参照。メンバーごとの作者は「// --- [User] ---」「// --- [Claude] ---」の区切りを参照）
 #pragma once
 
 #include "CoreMinimal.h"
@@ -8,7 +8,9 @@
 class APlayerStart;
 class USoundBase; // [Claude 12/6]
 
+// --- [User] ---
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnPawnDied, AController*);
+// --- [Claude] ---
 // [Claude] 鉄球が復活した（チェックポイントで出し直した）ときの通知。死んだら元に戻したいギミックが受け取る
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnPlayerRespawned, AController*);
 // [Claude] 今のチェックポイントが別のチェックポイントに変わったときの通知（鉄球のフキダシが受け取る。ワープでは呼ばない）
@@ -20,13 +22,17 @@ class BALLCONTROLLER_API ABallGameMode : public AGameModeBase
 	GENERATED_BODY()
 	
 	public:
+		// --- [User] ---
 		ABallGameMode();
 
+		// --- [Claude] ---
 		// [Claude] 毎フレーム、鉄球がどの BallRoom の生存範囲にもいなければ死なせ、果てのない落下死の判定より下なら最初の部屋で復活させる
 		virtual void Tick(float DeltaSeconds) override;
+		// --- [User] RespawnPlayer・OnPawnDied（説明コメントは Claude） ---
 		bool RespawnPlayer(AController* Controller);
 		// [Claude] 鉄球が死んだとき（RequestRespawn の時点）に通知する
 		FOnPawnDied OnPawnDied;
+		// --- [Claude] ここからクラスの終わりまで ---
 		// [Claude] 鉄球が復活したときに通知する（崩れる床などを元に戻すときに使う）
 		FOnPlayerRespawned OnPlayerRespawned;
 		// [Claude] 鉄球がチェックポイントの箱に入って、今のチェックポイントが変わったときに通知する

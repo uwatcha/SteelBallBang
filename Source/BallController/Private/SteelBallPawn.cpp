@@ -1,4 +1,4 @@
-// Author: User + Claude（User 主体。一部 Claude が実装。README.md「実装者の記録」参照）
+// Author: User + Claude（User 主体。一部 Claude が実装。README.md「実装者の記録」参照。関数ごとの作者は各関数直前の [User]/[Claude] を参照）
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "SteelBallPawn.h"
@@ -28,11 +28,13 @@ InputComponent
 =============================*/
 
 // Sets default values
+// [User]
 ASteelBallPawn::ASteelBallPawn()
 {
 	PrimaryActorTick.bCanEverTick = true;
 }
 
+// [User]
 void ASteelBallPawn::PossessedBy(AController* Controller)
 {
 	Super::PossessedBy(Controller);
@@ -48,6 +50,7 @@ void ASteelBallPawn::PossessedBy(AController* Controller)
 	ApplyTuningData();
 }
 
+// [User]
 void ASteelBallPawn::BeginPlay()
 {
 	Super::BeginPlay();
@@ -55,6 +58,7 @@ void ASteelBallPawn::BeginPlay()
 	if (TuningData == nullptr) SB_LOG(LogTemp, Warning, TEXT("SteelBallPawn: TuningDataが未設定です。既定値を使います。"));
 }
 
+// [User]
 void ASteelBallPawn::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
@@ -76,16 +80,19 @@ void ASteelBallPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputCompo
 	}
 }
 
+// [Claude]
 void ASteelBallPawn::SetSpeedCapMultiplier(FName Source, float Multiplier)
 {
 	SpeedCapMultipliers.Add(Source, FMath::Max(0.f, Multiplier));
 }
 
+// [Claude]
 void ASteelBallPawn::ClearSpeedCapMultiplier(FName Source)
 {
 	SpeedCapMultipliers.Remove(Source);
 }
 
+// [Claude]
 float ASteelBallPawn::GetSpeedCapMultiplier() const
 {
 	float Result = 1.f;
@@ -96,6 +103,7 @@ float ASteelBallPawn::GetSpeedCapMultiplier() const
 	return Result;
 }
 
+// [Claude]
 void ASteelBallPawn::ApplySlopeSpeedLimit(const FVector& DownhillDir, bool bLimit, float MaxDownhillSpeed, bool bNoReverse)
 {
 	if (SphereMesh == nullptr || !SphereMesh->IsSimulatingPhysics()) return;
@@ -119,6 +127,7 @@ void ASteelBallPawn::ApplySlopeSpeedLimit(const FVector& DownhillDir, bool bLimi
 	}
 }
 
+// [Claude]
 void ASteelBallPawn::BlockUphillForce(const FVector& UphillDir, bool bBlockUp, bool bBlockDown)
 {
 	BlockedUphillDir = UphillDir.GetSafeNormal();
@@ -127,6 +136,7 @@ void ASteelBallPawn::BlockUphillForce(const FVector& UphillDir, bool bBlockUp, b
 	BlockedUphillTime = GetWorld()->GetTimeSeconds();
 }
 
+// [Claude]
 FVector ASteelBallPawn::RemoveBlockedUphillForce(const FVector& Force) const
 {
 	// 坂の部屋が最近（0.1 秒以内に）呼んでいなければ、坂の上にはいない
@@ -143,6 +153,7 @@ FVector ASteelBallPawn::RemoveBlockedUphillForce(const FVector& Force) const
 }
 // [Claude] ここまで
 
+// [User + Claude] DampType 以降の値のコピーと ApplyBallSize / ApplyCameraArmLength の呼び出しは Claude
 void ASteelBallPawn::ApplyTuningData()
 {
 	// 未設定なら既定値のまま (警告はBeginPlayで1回だけ出す)
@@ -188,6 +199,7 @@ void ASteelBallPawn::ApplyBallSize()
 	// 質量は SetMassOverrideInKg で固定しているので、大きさを変えても Mass のまま
 }
 
+// [Claude]
 void ASteelBallPawn::ApplyCameraArmLength()
 {
 	// 0 の時は BP の SpringArm の値をそのまま使う
@@ -203,6 +215,7 @@ void ASteelBallPawn::ApplyCameraArmLength()
 }
 // [Claude] ここまで
 
+// [User]
 void ASteelBallPawn::ApplySphereMeshMass() const
 {
 	if (SphereMesh == nullptr)
@@ -214,6 +227,7 @@ void ASteelBallPawn::ApplySphereMeshMass() const
 	SB_SCREEN(FColor::Blue, "Mass: "+FString::FromInt(SphereMesh->GetMass())+"kg");
 }
 
+// [User + Claude] ApplyGravity / UpdateDeathCamera の呼び出しと Velocity・Current の画面表示は Claude
 void ASteelBallPawn::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
@@ -243,6 +257,7 @@ void ASteelBallPawn::Tick(float DeltaTime)
 #endif
 }
 
+// [User + Claude] 死んでいる間の分岐、空中で Force を 0 にする分岐、坂を登る力の除去、Force の画面表示は Claude
 /**
  * SteelBallを加速度を与えることで動かす
  * @param InputVector ACursorController::GetCursorVector()で取得する、カーソルによる鉄球の入力ベクトル
@@ -368,6 +383,7 @@ void ASteelBallPawn::ApplyGravity() const
 	SB_SCREEN(FColor::Blue, FString::Printf(TEXT("GravityZ: %f"), GravityZ));
 }
 
+// [User + Claude] 関数と SB_LOG の1行は User。中身（カメラを残して落とし続ける）は Claude が書き直し
 void ASteelBallPawn::Die()
 {
 	// [Claude] ここから Die() の終わりまで Claude が書き直し
@@ -389,6 +405,7 @@ void ASteelBallPawn::Die()
 	// 鉄球は物理と Tick（重力）をそのまま動かして落とし続ける。操作の力だけ Move() で止める
 }
 
+// [Claude]
 void ASteelBallPawn::UpdateDeathCamera(float DeltaTime) const
 {
 	if (!bIsDead || DeathCamera == nullptr || SphereMesh == nullptr) return;
@@ -414,6 +431,7 @@ void ASteelBallPawn::FellOutOfWorld(const UDamageType& DmgType)
 }
 // [Claude] ここまで
 
+// [User + Claude] 上限を GetCurrentMaxSpeed() で比べる部分は Claude
 FVector2D ASteelBallPawn::RemoveAccelerationAtMaxSpeed(FVector2D InputVector) const
 {
 	const TCHAR* CutState;
@@ -457,6 +475,7 @@ FVector2D ASteelBallPawn::RemoveAccelerationAtMaxSpeed(FVector2D InputVector) co
 	return ResultVector;
 }
 
+// [User]
 float ASteelBallPawn::GetSphereMeshSpeed() const
 {
 	if (SphereMesh == nullptr)
@@ -468,6 +487,7 @@ float ASteelBallPawn::GetSphereMeshSpeed() const
 	return SphereMesh->GetPhysicsLinearVelocity().Size();
 }
 
+// [User + Claude] DampType で Linear / Angular を切り替える部分は Claude（92ac226）
 void ASteelBallPawn::SwitchDamp(bool bIsActive)
 {
 	if (SphereMesh == nullptr)

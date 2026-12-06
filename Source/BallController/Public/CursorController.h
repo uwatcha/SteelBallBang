@@ -1,4 +1,4 @@
-// Author: User + Claude（User 主体。一部 Claude が実装。README.md「実装者の記録」参照）
+// Author: User + Claude（User 主体。一部 Claude が実装。README.md「実装者の記録」参照。メンバーごとの作者は「// --- [User] ---」「// --- [Claude] ---」の区切りを参照）
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
@@ -13,12 +13,14 @@
 class UReticleWidget;
 class UMyPrimaryDataAsset;
 
+// [User + Claude] クラスは User。UCLASS の PrioritizeCategories は Claude
 UCLASS(PrioritizeCategories=("Parameter", "Input", "UI"))
 class BALLCONTROLLER_API ACursorController : public APlayerController
 {
 	GENERATED_BODY()
 
 private:
+	// --- [User] ---
 	// スクリーンの中心座標。画面の大きさの変化に対応するため、毎フレーム更新する。
 	FIntPoint ScreenCenterPosition;
 	UPROPERTY()
@@ -30,6 +32,7 @@ private:
 	// CurSorVectorを計算して更新する処理
 	void UpdateCursorVector();
 	
+	// --- [Claude] デリゲートの登録・解除（A案 9b0887c）とデバッグ入力の Handle（c1d3380）。SwitchDampDelegateHandle だけ User ---
 	// OnCursorOverReticlePoint デリゲートに登録する関数のHandle
 	FDelegateHandle SwitchDampDelegateHandle;
 	FDelegateHandle SetIsForceEnabledDelegateHandle;
@@ -45,6 +48,7 @@ private:
 	// 登録した関数をデリゲートから解除し、鉄球の状態を元に戻す。OnUnPossessから呼ぶ
 	void UnbindSteelBallDelegates();
 	
+	// --- [User] ---
 	// 画面中央に表示されるレティクルのUI
 	// BPから設定するための変数。スクリプト中では使用しない
 	UPROPERTY(EditAnywhere, Category="UI")
@@ -83,6 +87,7 @@ private:
 	// ForceのベクトルのスカラーがMaxを超えないように補正する
 	FVector2D ClampScalarToMax(FVector2D Vector) const;
 	
+	// --- [Claude] ---
 	// [Claude] 外周円の内側で、中心点に近いほどForceの上限を小さくする (TuningData の ForceCurve を使う)
 	// [Claude] OutSpeedRate には速度の上限の倍率 (SpeedCurve か ForceCurve の値) を返す
 	FVector2D ScaleByForceCurve(FVector2D Vector, float& OutSpeedRate) const;
@@ -97,9 +102,11 @@ private:
 	UPROPERTY(EditAnywhere, Category="UI")
 	FName ReticleCircleWidgetName = TEXT("Circle");
 	
+	// --- [User] ---
 	void OnDebugRespawn();
 
 protected:
+	// --- [User] ---
 	virtual void BeginPlay() override;
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void OnUnPossess() override;

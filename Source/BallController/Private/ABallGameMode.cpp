@@ -1,4 +1,4 @@
-// Author: User + Claude（User 主体。一部 Claude が実装。README.md「実装者の記録」参照）
+// Author: User + Claude（User 主体。一部 Claude が実装。README.md「実装者の記録」参照。関数ごとの作者は各関数直前の [User]/[Claude] を参照）
 #include "ABallGameMode.h"
 #include "BallDebug.h" // [Claude] 画面のデバッグ表示を sbb.Debug で出し分ける
 
@@ -16,11 +16,13 @@
 
 class ASteelBallPawn;
 
+// [User + Claude] Tick を有効にする行は Claude
 ABallGameMode::ABallGameMode()
 {
 	PrimaryActorTick.bCanEverTick = true; // [Claude] 鉄球の生存範囲を調べる
 }
 
+// [User + Claude] 関数と RestartPlayer で復活させる形は User。null チェック・古い鉄球を消す・チェックポイントの分岐・失敗時の表示・通知は Claude
 bool ABallGameMode::RespawnPlayer(AController* Controller)
 {
 	if (Controller == nullptr)
@@ -77,6 +79,7 @@ void ABallGameMode::PlayCheckpointSound()
 	if (CheckpointSound) UGameplayStatics::PlaySound2D(this, CheckpointSound, CheckpointSoundVolume);
 }
 
+// [Claude]
 void ABallGameMode::RequestRespawn(AController* Controller, float Delay)
 {
 	if (Controller == nullptr) return;
@@ -95,6 +98,7 @@ void ABallGameMode::RequestRespawn(AController* Controller, float Delay)
 	}), FMath::Max(Delay, 0.01f), false);
 }
 
+// [Claude]
 bool ABallGameMode::WarpToRoom(AController* Controller, FName RoomTag)
 {
 	for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
@@ -111,6 +115,7 @@ bool ABallGameMode::WarpToRoom(AController* Controller, FName RoomTag)
 	return false;
 }
 
+// [Claude]
 AActor* ABallGameMode::ChoosePlayerStart_Implementation(AController* Player)
 {
 	if (APlayerStart* Checkpoint = CurrentCheckpoint.Get()) return Checkpoint;
@@ -120,14 +125,17 @@ AActor* ABallGameMode::ChoosePlayerStart_Implementation(AController* Player)
 	}
 	return Super::ChoosePlayerStart_Implementation(Player);
 }
+// [Claude]
 void ABallGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	CheckBallOutOfBounds();
 }
 
+// [Claude]
 void ABallGameMode::CheckBallOutOfBounds()
 {
+	if (!bOutOfBoundsCheckEnabled) return; // [Claude 12/6] クリア演出の間は判定しない
 	ASteelBallPawn* Ball = Cast<ASteelBallPawn>(UGameplayStatics::GetPlayerPawn(this, 0));
 	if (!IsValid(Ball) || Ball->IsDead()) return;
 	const FVector Location = Ball->GetActorLocation();

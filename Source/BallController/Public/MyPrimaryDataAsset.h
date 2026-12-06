@@ -1,4 +1,4 @@
-// Author: User + Claude（User 主体。一部 Claude が実装。README.md「実装者の記録」参照）
+// Author: User + Claude（User 主体。一部 Claude が実装。README.md「実装者の記録」参照。メンバーごとの作者は「// --- [User] ---」「// --- [Claude] ---」の区切りを参照）
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
@@ -10,6 +10,7 @@
 
 class USoundBase; // [Claude 12/6]
 
+// --- [Claude] ESteelBallDampType（92ac226） ---
 /** カーソルがReticleの中心点にある時に、どちらのDampingで鉄球を減速させるか */
 UENUM(BlueprintType)
 enum class ESteelBallDampType : uint8
@@ -20,6 +21,7 @@ enum class ESteelBallDampType : uint8
 	Angular,
 };
 
+// --- [User] クラスは User ---
 /**
  * 鉄球の操作に関する調整値をまとめたDataAsset
  * CursorController, SteelBallPawn がこのアセットを参照して値を読む
@@ -30,6 +32,7 @@ class BALLCONTROLLER_API UMyPrimaryDataAsset : public UPrimaryDataAsset
 	GENERATED_BODY()
 	
 public:
+	// --- [Claude] ---
 	UMyPrimaryDataAsset()
 	{
 		// [Claude] ForceCurve の初期値は直線 (0,0)→(1,1)。外周で MaxForce になり、外周より外と連続する
@@ -54,6 +57,7 @@ public:
 		SBAccel->AddKey(1.f, 1.f);
 	}
 	
+	// --- [User] ---
 	// ===== Cursor|Force : カーソル入力から作る力 =====
 	
 	// カーソルがReticle外に行った時のForce
@@ -64,6 +68,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Cursor|Force", meta=(UIMin=0, UIMax=2000, ClampMin=0, ClampMax=2000))
 	float FrictionForce = 100.f;
 	
+	// --- [Claude] ---
 	// [Claude] 外周円の内側で、Forceの上限を MaxForce の何倍にするかのカーブ
 	// 横軸: カーソルの距離 (0 = 中心点, 1 = 外周円)
 	// 縦軸: MaxForce にかける倍率 (0 〜 1)。1 で MaxForce と同じ
@@ -82,6 +87,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Cursor|Force", meta=(EditCondition="!bUseForceCurveForSpeed", XAxisName="Distance (0=Center, 1=Circle)", YAxisName="MaxSpeed Rate"))
 	FRuntimeFloatCurve SpeedCurve;
 	
+	// --- [User] ---
 	// ===== SteelBall|Movement : 鉄球に力を加える時の設定 =====
 	
 	// 鉄球に加える力の倍数
@@ -93,6 +99,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="SteelBall|Movement")
 	bool UseAcceleration = false;
 	
+	// --- [Claude] ---
 	// [Claude] 接地判定で、鉄球の表面と床のすき間がこの距離以内なら「接地中」とみなす (cm)
 	// すき間は床の面に垂直な方向で測るので、平らな床でも坂でも同じ感覚になる (12/4 から)
 	// 大きくすると、崖から少し踏み外した時や小さく跳ねた時も「接地中」のままになり、操作が効く
@@ -481,6 +488,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|FX|Wind", meta=(ClampMin=0, ForceUnits="cm"))
 	float SBFXWindLineWidth = 6.f;
 
+	// --- [User] ---
 	// ===== SteelBall|Physics : 鉄球の物理パラメータ =====
 	
 	// SteelBallの質量(kg)
@@ -496,6 +504,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="SteelBall|Physics", meta=(UIMin=0, ClampMin=0, UIMax = 100, ClampMax = 100))
 	float AngularDamping = 10;
 	
+	// --- [Claude] ここからクラスの終わりまで ---
 	// カーソルがReticleの中心点にある時に使うDampingの種類
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="SteelBall|Physics")
 	ESteelBallDampType DampType = ESteelBallDampType::Angular;

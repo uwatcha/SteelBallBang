@@ -1,4 +1,4 @@
-// Author: User + Claude（User 主体。一部 Claude が実装。README.md「実装者の記録」参照）
+// Author: User + Claude（User 主体。一部 Claude が実装。README.md「実装者の記録」参照。関数ごとの作者は各関数直前の [User]/[Claude] を参照）
 
 #include "CursorController.h"
 #include "BallDebug.h" // [Claude] 画面のデバッグ表示を sbb.Debug で出し分ける
@@ -17,10 +17,12 @@ class ABallGameMode;
 class InputAction;
 class InputMappingContext;
 
+// [User]
 ACursorController::ACursorController()
 {
 }
 
+// [User + Claude] BindSteelBallDelegates の呼び出しと、IMC_Debug を Shipping で登録しない分岐は Claude
 void ACursorController::BeginPlay()
 {
 	Super::BeginPlay();
@@ -57,6 +59,7 @@ void ACursorController::BeginPlay()
 	BindSteelBallDelegates();
 }
 
+// [User + Claude] BindSteelBallDelegates の呼び出しは Claude
 void ACursorController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
@@ -72,6 +75,7 @@ void ACursorController::OnPossess(APawn* InPawn)
 	BindSteelBallDelegates();
 }
 
+// [User + Claude] 中身（UnbindSteelBallDelegates に任せる形）は Claude（A案、9b0887c）
 void ACursorController::OnUnPossess()
 {
 	// ここでは途中でreturnしない。
@@ -81,6 +85,7 @@ void ACursorController::OnUnPossess()
 	Super::OnUnPossess();
 }
 
+// [User + Claude] 関数とデリゲート登録は Claude（A案、9b0887c）。デバッグ入力の BindAction は User、ハンドル保存と一度だけのフラグは Claude（c1d3380）
 void ACursorController::BindSteelBallDelegates()
 {
 	// ウィジェットと鉄球の両方がそろうまでは何もしない。
@@ -134,6 +139,7 @@ void ACursorController::BindSteelBallDelegates()
 	}
 }
 
+// [User + Claude] 大部分は Claude（A案、9b0887c / c1d3380）。末尾の鉄球の状態を戻す部分は User
 void ACursorController::UnbindSteelBallDelegates()
 {
 	// 登録済みのものだけ解除する
@@ -170,6 +176,7 @@ void ACursorController::UnbindSteelBallDelegates()
 	}
 }
 
+// [User + Claude] 一時停止中の分岐と SetMaxSpeedRate の呼び出しは Claude
 void ACursorController::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
@@ -201,6 +208,7 @@ void ACursorController::Tick(float DeltaTime)
 	SteelBall->Move(CursorVector);
 }
 
+// [User]
 void ACursorController::ApplyTuningData()
 {
 	if (TuningData == nullptr) return;
@@ -208,6 +216,7 @@ void ACursorController::ApplyTuningData()
 }
 
 // レティクルからのカーソルの座標へのベクトルを返す
+// [User + Claude] SpeedRate とサークル内のカーブの分岐は Claude
 void ACursorController::UpdateCursorVector()
 {
 	// カーソルのスクリーン座標を取得する
@@ -256,6 +265,7 @@ void ACursorController::UpdateCursorVector()
 	CursorVector = bIsCursorInScreen ? ResultVector : FVector2D(0, 0);
 }
 
+// [User]
 FVector2D ACursorController::ClampScalarToMax(FVector2D Vector) const
 {
 	// `GetSafeNormal()`でベクトルの長さを1にしてから、MaxForceをかけて長さがMaxForceのベクトルを作成する
@@ -306,6 +316,7 @@ FVector2D ACursorController::ScaleByForceCurve(FVector2D Vector, float& OutSpeed
 	return Vector.GetSafeNormal() * MaxForce * Rate;
 }
 
+// [Claude]
 float ACursorController::GetCursorDistanceRatio() const
 {
 	if (ReticleWidgetPtr == nullptr) return -1.f;
@@ -324,6 +335,7 @@ float ACursorController::GetCursorDistanceRatio() const
 }
 // [Claude] ここまで
 
+// [User + Claude] 冒頭の画面表示は Claude
 void ACursorController::OnDebugRespawn()
 {
 	// 呼ばれたことを画面に3秒だけ表示する
