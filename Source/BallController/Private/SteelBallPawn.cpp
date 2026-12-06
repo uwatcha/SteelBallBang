@@ -139,6 +139,8 @@ void ASteelBallPawn::BlockUphillForce(const FVector& UphillDir, bool bBlockUp, b
 // [Claude]
 FVector ASteelBallPawn::RemoveBlockedUphillForce(const FVector& Force) const
 {
+	// [Claude 12/6] 金属レールに乗っている間は、坂の部屋の制限を受けない
+	if (IsRailRiding()) return Force;
 	// 坂の部屋が最近（0.1 秒以内に）呼んでいなければ、坂の上にはいない
 	if (GetWorld()->GetTimeSeconds() - BlockedUphillTime > 0.1f || BlockedUphillDir.IsNearlyZero())
 	{
@@ -327,10 +329,24 @@ void ASteelBallPawn::Move(const FVector2D& InputVector) const
 		*AppliedForce.ToCompactString(), AppliedForce.Size(), UseAcceleration ? TEXT(" (Accel)") : TEXT("")));
 }
 
+// [Claude 12/6]
+void ASteelBallPawn::SetRailRiding()
+{
+	RailRidingTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+}
+
+// [Claude 12/6]
+bool ASteelBallPawn::IsRailRiding() const
+{
+	return GetWorld() != nullptr && GetWorld()->GetTimeSeconds() - RailRidingTime <= 0.1f;
+}
+
 // [Claude] IsGrounded() は Claude が実装
 bool ASteelBallPawn::IsGrounded() const
 {
 	if (SphereMesh == nullptr) return false;
+	// [Claude 12/6] 金属レールに乗っている間は接地中（レールの上でも操作の力が効くように）
+	if (IsRailRiding()) return true;
 	
 	// Bounds は拡大縮小後の大きさなので、DataAsset で直径を変えても半径が追従する
 	const FVector Center = SphereMesh->Bounds.Origin;

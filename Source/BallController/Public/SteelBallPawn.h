@@ -53,6 +53,8 @@ private:
 	float BlockedUphillTime = -1000.f;
 	bool bBlockedUp = false;
 	bool bBlockedDown = false;
+	// [Claude 12/6] 金属レール（ABallMagnetRail）が SetRailRiding を最後に呼んだ時刻
+	float RailRidingTime = -1000.f;
 	
 	// --- [User] ---
 	// 調整値をまとめたDataAsset (ForceVectorScale, UseAcceleration, Mass など)
@@ -208,6 +210,12 @@ public:
 	// （12/4 線の判定から変更。急な坂でも接地になるように）
 	// （12/2 スピードブースターから使うため public に移動）
 	bool IsGrounded() const;
+
+	// [Claude 12/6] 金属レールに乗っている間、レールが毎フレーム呼ぶ。呼ばれてから 0.1 秒の間は、
+	// 接地中とみなし（レールの上でも操作の力が効く）、坂で登る向きの力を消す処理（RemoveBlockedUphillForce）もしない
+	void SetRailRiding();
+	// [Claude 12/6] 金属レールに乗っているか（SetRailRiding から 0.1 秒以内）
+	bool IsRailRiding() const;
 	
 	// [Claude] 果てのない落下死の判定の深さ（DataAsset の WorldKillDepth）
 	float GetWorldKillDepth() const { return WorldKillDepth; }

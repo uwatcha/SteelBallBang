@@ -59,6 +59,7 @@ ABallMagnetRail::ABallMagnetRail()
 void ABallMagnetRail::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
+	SnapEndsToLinked();
 	BuildSamples();
 	BuildRailMesh();
 }
@@ -399,6 +400,72 @@ float ABallMagnetRail::ApplyBoost(const ASteelBallPawn* Ball, float DeltaTime, f
 	return BoostTarget;
 }
 
+// [12/6] つないだレールから乗り移ってきた。MF で吸い付いていて、このレールも吸い付けるなら吸い付いたまま、そうでなければ乗っている状態にする
+void ABallMagnetRail::TakeOverRide(ERailState FromState, float NewDistance, float NewTravelSign, float AlongSpeedInNewFrame, bool bMagnetActive)
+{
+	if (Spline == nullptr) return;
+	if (FromState == ERailState::Magnet && bAllowMagnetCling && bMagnetActive)
+	{
+		State = ERailState::Magnet;
+	}
+	else if (bAutoRide)
+	{
+		State = ERailState::Riding;
+	}
+	else
+	{
+		Release();
+		return;
+	}
+	TrackedDistance = FMath::Clamp(NewDistance, 0.f, Spline->GetSplineLength());
+	TrackedTangent = Spline->GetDirectionAtDistanceAlongSpline(TrackedDistance, ESplineCoordinateSpace::World);
+	bHasTrackedDistance = true;
+	TravelSign = NewTravelSign;
+	LastAlongSpeed = AlongSpeedInNewFrame;
+	ClingingRail = this;
+}
+
+void ABallMagnetRail::GetEndFrame(const ABallMagnetRail* Rail, ERailEnd End, FVector& OutLocation, FVector& OutOutwardDir)
+{
+	const USplineComponent* S = Rail->Spline;
+	const int32 Last = S->GetNumberOfSplinePoints() - 1;
+	if (End == ERailEnd::Start)
+	{
+		OutLocation = S->GetLocationAtSplinePoint(0, ESplineCoordinateSpace::World);
+		OutOutwardDir = -S->GetDirectionAtSplinePoint(0, ESplineCoordinateSpace::World);
+	}
+	else
+	{
+		OutLocation = S->GetLocationAtSplinePoint(Last, ESplineCoordinateSpace::World);
+		OutOutwardDir = S->GetDirectionAtSplinePoint(Last, ESplineCoordinateSpace::World);
+	}
+}
+
+// [12/6] 端の点を、つないだ相手の端の位置に合わせ、相手から続く向きにそろえる
+void ABallMagnetRail::SnapEndsToLinked()
+{
+	if (!bSnapToLinked || Spline == nullptr || Spline->GetNumberOfSplinePoints() < 2) return;
+	const int32 Last = Spline->GetNumberOfSplinePoints() - 1;
+	if (NextRail && NextRail != this && NextRail->Spline && NextRail->Spline->GetNumberOfSplinePoints() >= 2)
+	{
+		FVector Location, Outward;
+		GetEndFrame(NextRail, NextRailEnd, Location, Outward);
+		const float TangentLength = Spline->GetTangentAtSplinePoint(Last, ESplineCoordinateSpace::World).Size();
+		Spline->SetLocationAtSplinePoint(Last, Location, ESplineCoordinateSpace::World, false);
+		// 終点では、相手の中へ入っていく向き
+		Spline->SetTangentAtSplinePoint(Last, -Outward * TangentLength, ESplineCoordinateSpace::World, true);
+	}
+	if (PrevRail && PrevRail != this && PrevRail->Spline && PrevRail->Spline->GetNumberOfSplinePoints() >= 2)
+	{
+		FVector Location, Outward;
+		GetEndFrame(PrevRail, PrevRailEnd, Location, Outward);
+		const float TangentLength = Spline->GetTangentAtSplinePoint(0, ESplineCoordinateSpace::World).Size();
+		Spline->SetLocationAtSplinePoint(0, Location, ESplineCoordinateSpace::World, false);
+		// 始点では、相手から出てくる向き
+		Spline->SetTangentAtSplinePoint(0, Outward * TangentLength, ESplineCoordinateSpace::World, true);
+	}
+}
+
 // [12/6] LastDistance の前後 Window (cm) の中だけで、球に一番近いレールの位置（始点からの距離）を探す。
 // 宙返りの入口と出口が近くても、今乗っている所から飛ばないようにするため
 float ABallMagnetRail::FindTrackedDistance(const FVector& WorldLocation, float LastDistance, float Window) const
@@ -474,8 +541,28 @@ void ABallMagnetRail::UpdateCling(float DeltaTime)
 	const bool bBeyondEnd = Distance >= Length - 1.f && FVector::DotProduct(FromCenter, Tangent) > 1.f;
 	if (bBeyondStart || bBeyondEnd)
 	{
-		Release();
-		return;
+		// [12/6] 端から外へ向かっているときだけ離す（つないだレールから乗り移ってきた直後は、端の少し外にいても内へ向かっている）
+		const float VAlong = FVector::DotProduct(Velocity0, Tangent);
+		const bool bMovingOut = bBeyondEnd ? (VAlong > 0.f) : (VAlong < 0.f);
+		// [12/6] その端につないだレールがあれば、降りずに乗り移る
+		ABallMagnetRail* Linked = bBeyondEnd ? NextRail.Get() : PrevRail.Get();
+		if (State != ERailState::None && State != ERailState::Assist && bMovingOut && Linked && Linked != this && Linked->Spline)
+		{
+			const ERailEnd LinkedEnd = bBeyondEnd ? NextRailEnd : PrevRailEnd;
+			const float NewDistance = (LinkedEnd == ERailEnd::Start) ? 0.f : Linked->Spline->GetSplineLength();
+			const FVector NewTangent = Linked->Spline->GetDirectionAtDistanceAlongSpline(NewDistance, ESplineCoordinateSpace::World);
+			const float NewSign = (FVector::DotProduct(Tangent * TravelSign, NewTangent) >= 0.f) ? 1.f : -1.f;
+			const ERailState FromState = State;
+			State = ERailState::None;
+			bHasTrackedDistance = false;
+			Linked->TakeOverRide(FromState, NewDistance, NewSign, FVector::DotProduct(Velocity0, NewTangent), MF != nullptr && MF->IsMagnetActive());
+			return;
+		}
+		if (bMovingOut || State == ERailState::None)
+		{
+			Release();
+			return;
+		}
 	}
 
 	const FVector Normal = GetClingNormal(Distance, Tangent);
@@ -536,6 +623,8 @@ void ABallMagnetRail::UpdateCling(float DeltaTime)
 	}
 	ClingingRail = this;
 	const bool bEnteredRiding = (State == ERailState::Riding && Prev != ERailState::Riding);
+	// [12/6] 乗り続けているか（前のフレームも Riding か Magnet で、位置を覚えている）
+	const bool bContinuing = bHasTrackedDistance && (Prev == ERailState::Riding || Prev == ERailState::Magnet);
 
 	// 床の上（または少しだけ上）にいるか
 	const float FloorEpsilon = FMath::Max(2.f, ClingGap) + 2.f;
@@ -550,7 +639,32 @@ void ABallMagnetRail::UpdateCling(float DeltaTime)
 	}
 
 	float AlongSpeed = FVector::DotProduct(Velocity, Tangent);
+	const bool bHeld = (State == ERailState::Riding || State == ERailState::Magnet);
+	if (bHeld && bNoReverse)
+	{
+		if (bContinuing)
+		{
+			// [12/6] 引き返せない: 操作の力は無視し、前のフレームの速さに重力のレールに沿う分だけ足す
+			const float GravityZ = TuningData ? TuningData->GravityZ : GetWorld()->GetGravityZ();
+			AlongSpeed = LastAlongSpeed + FVector::DotProduct(FVector(0.f, 0.f, GravityZ), Tangent) * DeltaTime;
+		}
+		else
+		{
+			// 乗った瞬間の進む向きを覚える（ほぼ止まっていれば、下り坂の向き）
+			TravelSign = (FMath::Abs(AlongSpeed) > 1.f) ? FMath::Sign(AlongSpeed) : (Tangent.Z > 0.f ? -1.f : 1.f);
+		}
+	}
 	const float BoostTarget = ApplyBoost(Ball, DeltaTime, AlongSpeed);
+	if (bHeld && bNoReverse && AlongSpeed * TravelSign < 0.f)
+	{
+		// 乗ったときと逆向きの速さは消す
+		AlongSpeed = 0.f;
+	}
+	// [12/6] 引き返せるレールでは、乗っている間は鉄球を接地中にする（レールの上でも、坂でも、操作の力が効く）
+	if (!bNoReverse && (State == ERailState::Magnet || (State == ERailState::Riding && Height <= FloorHeight + FMath::Max(2.f, ClingGap) + 2.f)))
+	{
+		Ball->SetRailRiding();
+	}
 	float LateralSpeed = 0.f;
 	float NormalSpeed = FVector::DotProduct(Velocity, Normal);
 
@@ -591,6 +705,7 @@ void ABallMagnetRail::UpdateCling(float DeltaTime)
 		}
 	}
 
+	LastAlongSpeed = AlongSpeed;
 	TrackedDistance = Distance;
 	TrackedTangent = Tangent;
 	bHasTrackedDistance = true;
@@ -601,8 +716,9 @@ void ABallMagnetRail::UpdateCling(float DeltaTime)
 		const TCHAR* StateName = (State == ERailState::Magnet) ? TEXT("MAGNET") : (State == ERailState::Assist) ? TEXT("ASSIST") : TEXT("RIDE");
 		SB_SCREEN(FColor::Cyan, FString::Printf(TEXT("MagnetRail %s: %s  Dist %.0f / %.0f  Speed %.0f  Gap %.0f  Twist %.0f  Boost %.0f  BallR %.1f  PipeBallR %.1f  Side %.0f  SideSpeed %.0f"),
 			*GetName(), StateName, Distance, Length, AlongSpeed, Gap, GetTwistDegrees(Distance), BoostTarget, BallRadius, GetPipeBallRadius(), LateralOffset, LateralSpeed));
-		SB_SCREEN(FColor::Cyan, FString::Printf(TEXT("RailFloor h %.1f / H0 %.1f  %s  vN %.0f  vS %.0f  TrackedDist %.0f"),
-			Height, FloorHeight, bOnFloor ? TEXT("ON FLOOR") : TEXT("AIR"), NormalSpeed, LateralSpeed, Distance));
+		SB_SCREEN(FColor::Cyan, FString::Printf(TEXT("RailFloor h %.1f / H0 %.1f  %s  vN %.0f  vS %.0f  TrackedDist %.0f  NoReverse %s  Prev %s  Next %s"),
+			Height, FloorHeight, bOnFloor ? TEXT("ON FLOOR") : TEXT("AIR"), NormalSpeed, LateralSpeed, Distance,
+			bNoReverse ? TEXT("ON") : TEXT("OFF"), PrevRail ? *PrevRail->GetName() : TEXT("-"), NextRail ? *NextRail->GetName() : TEXT("-")));
 		DrawRideDebug(Ball, Body, Distance, Tangent, AlongSpeed, Gap, LateralOffset, DeltaTime);
 	}
 	else

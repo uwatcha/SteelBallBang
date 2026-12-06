@@ -25,6 +25,14 @@ class UMaterialInstanceDynamic;
 class UMyPrimaryDataAsset;
 class ASteelBallPawn;
 
+// [12/6] つないだ相手のレールの、どちらの端につなぐか
+UENUM()
+enum class ERailEnd : uint8
+{
+	Start UMETA(DisplayName="始点"),
+	End UMETA(DisplayName="終点"),
+};
+
 UCLASS(PrioritizeCategories=("Rail"))
 class BALLCONTROLLER_API ABallMagnetRail : public AActor
 {
@@ -164,6 +172,35 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Rail|Ride", meta=(ClampMin="0.0", EditCondition="bAutoRide"))
 	float RideCenteringMaxSpeed = 300.f;
 
+	// [12/6] オン: 引き返せない。乗っている間は操作の力が効かず、坂の勢い（重力）のまま進むしかない。
+	// 乗ったときの進む向きと逆向きの速さは消す（上りで止まったら、そこで止まる）。SB の加速は効く。
+	// オフ（初期値）: 操作の力でレールに沿って加速・減速・引き返しができる（坂の上りも自力で登れる）
+	UPROPERTY(EditAnywhere, Category="Rail|Ride")
+	bool bNoReverse = false;
+
+	// ===== レールをつなぐ [12/6] =====
+
+	// このレールの終点につなぐレール。球は降りずに、そのまま次のレールに乗り移る
+	UPROPERTY(EditInstanceOnly, Category="Rail|Link")
+	TObjectPtr<ABallMagnetRail> NextRail;
+
+	// NextRail の、どちらの端につなぐか
+	UPROPERTY(EditInstanceOnly, Category="Rail|Link")
+	ERailEnd NextRailEnd = ERailEnd::Start;
+
+	// このレールの始点につなぐレール
+	UPROPERTY(EditInstanceOnly, Category="Rail|Link")
+	TObjectPtr<ABallMagnetRail> PrevRail;
+
+	// PrevRail の、どちらの端につなぐか
+	UPROPERTY(EditInstanceOnly, Category="Rail|Link")
+	ERailEnd PrevRailEnd = ERailEnd::End;
+
+	// オン（初期値）: このレールの端の点を、つないだ相手の端の位置に合わせ、向きもそろえる（このレールを動かしたときに合わせ直す）。
+	// つなぎ目では、両方のレールの TwistCurve の角度もそろえること（そろっていないと、吸い付く側がつなぎ目で急に変わる）
+	UPROPERTY(EditAnywhere, Category="Rail|Link")
+	bool bSnapToLinked = true;
+
 	// ===== SB の加速 =====
 
 	// 吸い付いている間に SB を押したときの加速度の倍率（DataAsset の SBAcceleration × この値）
@@ -223,6 +260,10 @@ private:
 	TArray<FVector> SamplePositions;
 	TArray<FVector> SampleTangents;
 	TArray<FVector> SampleNormals;
+	// [12/6] 引き返せない（bNoReverse）ときの、乗ったときの進む向き（レールの向きに対して +1 / -1）
+	float TravelSign = 1.f;
+	// [12/6] 前のフレームの、レールに沿った速さ（bNoReverse のとき、操作の力を無視するため）
+	float LastAlongSpeed = 0.f;
 	float SampleStep = 20.f;
 
 	// [12/6] 球とこのレールの関係。None = 乗っていない、Magnet = MF で吸い付いている、
@@ -278,6 +319,12 @@ private:
 	float TrackedDistance = 0.f;
 	FVector TrackedTangent = FVector::ForwardVector;
 	bool bHasTrackedDistance = false;
+	// [12/6] つないだレールに乗り移る。Distance = 相手のレールの上の位置、State = 乗り移る前の状態
+	void TakeOverRide(ERailState FromState, float NewDistance, float NewTravelSign, float AlongSpeedInNewFrame, bool bMagnetActive);
+	// [12/6] 端の点を、つないだ相手の端に合わせる（OnConstruction で呼ぶ）
+	void SnapEndsToLinked();
+	// [12/6] 相手のレールの End 側の端の位置と、そこからこちらへ続く向き
+	static void GetEndFrame(const ABallMagnetRail* Rail, ERailEnd End, FVector& OutLocation, FVector& OutOutwardDir);
 	// [12/6] LastDistance の前後 Window (cm) の中だけで、球に一番近いレールの位置を探す
 	float FindTrackedDistance(const FVector& WorldLocation, float LastDistance, float Window) const;
 
