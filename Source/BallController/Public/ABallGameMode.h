@@ -49,6 +49,8 @@ class BALLCONTROLLER_API ABallGameMode : public AGameModeBase
 
 		// [Claude 12/6] チェックポイントを更新した音を鳴らす（BallCheckpoint が初めて今のチェックポイントになったときに呼ぶ）
 		void PlayCheckpointSound();
+		// [Claude 12/6] 「部屋の外に出たら死ぬ」判定のオン・オフ。クリア演出（BallGoal）で鉄球を打ち上げる間は切る
+		void SetOutOfBoundsCheckEnabled(bool bEnabled) { bOutOfBoundsCheckEnabled = bEnabled; }
 		// [Claude] ここまで
 
 protected:
@@ -80,6 +82,8 @@ private:
 	// [Claude] レベルの一番低い BallRoom の床の下面の高さ。最初の Tick で一度だけ求める（部屋はゲーム中に動かない）
 	bool bHasLowestRoomZ = false;
 	float LowestRoomZ = 0.f;
+	// [Claude 12/6] false の間は CheckBallOutOfBounds が何もしない（SetOutOfBoundsCheckEnabled）
+	bool bOutOfBoundsCheckEnabled = true;
 
 	// [Claude] 鉄球の生存範囲と、果てのない落下死の判定を調べる
 	void CheckBallOutOfBounds();

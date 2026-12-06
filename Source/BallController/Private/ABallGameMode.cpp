@@ -158,6 +158,9 @@ void ABallGameMode::CheckBallOutOfBounds()
 	}
 }
 
+// [Claude]
+// どこかの部屋（BallRoom）・金属レール（BallMagnetRail）・生存範囲の箱（BallSafeZone）の生存範囲にいるか。
+// BallRoom が1つもないレベルでは、いつでも true（生存範囲の判定をしない）
 bool ABallGameMode::IsInsideAnySafeZone(const FVector& WorldLocation) const
 {
 	bool bHasRoom = false;
