@@ -28,6 +28,10 @@ public:
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void Tick(float DeltaTime) override;
 
+	// ポーズ画面（BallPauseMenuComponent）が、取得した能力の名前と説明を Panel から読むために使う
+	EBallAbility GetAbility() const { return Ability; }
+	const FBallAbilityPanelData& GetPanelData() const { return Panel; }
+
 protected:
 	// 取得すると使えるようになる能力
 	UPROPERTY(EditAnywhere, Category="Pickup")

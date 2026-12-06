@@ -119,6 +119,10 @@ public:
 	// AddToViewport の前に呼ぶ
 	void SetPanelData(const FBallAbilityPanelData& InData) { Data = InData; }
 
+	// ポーズ画面の中にページとして埋め込むとき用（親に追加する前に呼ぶ）。「入手した」のページを飛ばして説明のページだけ出し（下の案内も出さない）、
+	// 一時停止・入力の切り替え・クリックやキーで閉じる処理はしない（クリックとキーは親のポーズ画面に渡す）
+	void SetEmbedded() { bEmbedded = true; }
+
 	UFUNCTION(BlueprintCallable, Category="Panel")
 	void ClosePanel();
 
@@ -159,6 +163,7 @@ private:
 	double PageOpenedRealTime = 0.0;
 	bool bOnAcquiredPage = false;
 	bool bClosed = false;
+	bool bEmbedded = false;
 
 	void BuildLayout();
 	UWidget* BuildAcquiredPage();

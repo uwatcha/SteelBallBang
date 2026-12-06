@@ -148,12 +148,15 @@ UWidget* UBallAbilityPanelWidget::BuildDetailPage()
 		}
 	}
 
-	// 下: 閉じ方の案内
-	UTextBlock* HintText = MakeText(TEXT("HintText"), Data.Hint, Data.HintFont, Data.TextColor * FLinearColor(1.f, 1.f, 1.f, 0.6f));
-	if (UVerticalBoxSlot* S = Column->AddChildToVerticalBox(HintText))
+	// 下: 閉じ方の案内（ポーズ画面に埋め込むときは、ポーズ画面の案内があるので出さない）
+	if (!bEmbedded)
 	{
-		S->SetHorizontalAlignment(HAlign_Center);
-		S->SetPadding(FMargin(0.f, 50.f, 0.f, 0.f));
+		UTextBlock* HintText = MakeText(TEXT("HintText"), Data.Hint, Data.HintFont, Data.TextColor * FLinearColor(1.f, 1.f, 1.f, 0.6f));
+		if (UVerticalBoxSlot* S = Column->AddChildToVerticalBox(HintText))
+		{
+			S->SetHorizontalAlignment(HAlign_Center);
+			S->SetPadding(FMargin(0.f, 50.f, 0.f, 0.f));
+		}
 	}
 	return Column;
 }
@@ -207,7 +210,8 @@ void UBallAbilityPanelWidget::ShowDetailPage()
 	bOnAcquiredPage = false;
 	PageOpenedRealTime = FPlatformTime::Seconds();
 	Pages->SetActiveWidgetIndex(1);
-	ApplyPageSize(Data.PanelSize);
+	// 埋め込むときは、親（ポーズ画面のページの枠）いっぱいに広げる
+	ApplyPageSize(bEmbedded ? FVector2D::ZeroVector : Data.PanelSize);
 	StartVideo();
 }
 
@@ -216,6 +220,14 @@ void UBallAbilityPanelWidget::NativeConstruct()
 	Super::NativeConstruct();
 
 	bClosed = false;
+
+	// ポーズ画面に埋め込むときは、説明のページを出すだけ（止める・入力を向けるのはポーズ画面がする）
+	if (bEmbedded)
+	{
+		ShowDetailPage();
+		return;
+	}
+
 	SetIsFocusable(true);
 
 	if (Data.bShowAcquiredPage)
@@ -303,12 +315,14 @@ void UBallAbilityPanelWidget::ClosePanel()
 
 FReply UBallAbilityPanelWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
+	if (bEmbedded) return FReply::Unhandled();
 	HandleInput();
 	return FReply::Handled();
 }
 
 FReply UBallAbilityPanelWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
+	if (bEmbedded) return FReply::Unhandled();
 	if (!InKeyEvent.IsRepeat())
 	{
 		HandleInput();
