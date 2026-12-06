@@ -33,6 +33,11 @@ struct FBallCreditsData
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Credits|Logo")
 	FVector2D LogoMaxSize = FVector2D(1100.0, 420.0);
 
+	// ロゴを出す位置のずれ（画面の幅・高さに対する割合）。(0,0) が画面の真ん中。
+	// X は +で右、Y は +で下（例: (0, -0.1) で画面の高さの 10% だけ上）。スクロールはこの位置から始まる
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Credits|Logo", meta=(ClampMin="-0.5", ClampMax="0.5"))
+	FVector2D LogoPositionOffset = FVector2D::ZeroVector;
+
 	// バン！の始まりの大きさ（倍率）。ここから 1 倍まで一気に縮んで止まる
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Credits|Logo", meta=(ClampMin="1.0"))
 	float SlamStartScale = 3.f;
@@ -111,6 +116,8 @@ private:
 	float EndElapsed = 0.f;
 	// 列の上端の位置（画面の上端から下へ px）
 	float ColumnTopY = 0.f;
+	// 列の横位置（画面の中央から px）
+	float ColumnX = 0.f;
 
 	void BuildLayout();
 };

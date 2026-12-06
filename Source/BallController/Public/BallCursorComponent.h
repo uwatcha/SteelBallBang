@@ -81,6 +81,9 @@ public:
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
+	// true にすると、ゲームのカーソル（矢印と円）を消し、OS のカーソルも出さない。ゴールに入ったときに BallGoal から呼ぶ
+	void SetCursorHidden(bool bInHidden) { bForceHidden = bInHidden; }
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -214,6 +217,7 @@ private:
 
 	float LastAngleDeg = 0.f;
 	bool bCursorHidden = false;
+	bool bForceHidden = false;
 
 	UReticleWidget* FindReticle();
 	void SetSystemCursorHidden(APlayerController* PC, bool bHidden);

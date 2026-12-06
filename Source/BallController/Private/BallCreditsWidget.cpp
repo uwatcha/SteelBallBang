@@ -108,8 +108,9 @@ void UBallCreditsWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTi
 		const float ViewHeight = MyGeometry.GetLocalSize().Y;
 		const float LogoHeight = LogoWidget->GetDesiredSize().Y;
 		if (ViewHeight <= 0.f || LogoHeight <= 0.f) return;
-		ColumnTopY = ViewHeight * 0.5f - LogoHeight * 0.5f;
-		ColumnSlot->SetPosition(FVector2D(0.f, ColumnTopY));
+		ColumnTopY = ViewHeight * (0.5f + Data.LogoPositionOffset.Y) - LogoHeight * 0.5f;
+		ColumnX = MyGeometry.GetLocalSize().X * Data.LogoPositionOffset.X;
+		ColumnSlot->SetPosition(FVector2D(ColumnX, ColumnTopY));
 		Column->SetRenderOpacity(1.f);
 		bPositioned = true;
 		return;
@@ -127,7 +128,7 @@ void UBallCreditsWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTi
 	if (Elapsed > Data.SlamTime + Data.LogoHoldTime)
 	{
 		ColumnTopY -= Data.ScrollSpeed * InDeltaTime;
-		ColumnSlot->SetPosition(FVector2D(0.f, ColumnTopY));
+		ColumnSlot->SetPosition(FVector2D(ColumnX, ColumnTopY));
 	}
 
 	// 全部が画面の上に出きったら、少し待って終わりを知らせる

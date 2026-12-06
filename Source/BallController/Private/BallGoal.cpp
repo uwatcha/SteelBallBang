@@ -7,6 +7,10 @@
 #include "BallLog.h"
 #include "SteelBallPawn.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Blueprint/UserWidget.h"
+#include "ReticleWidget.h"
+#include "BallCursorComponent.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -222,6 +226,21 @@ void ABallGoal::StartClear()
 	Phase = EPhase::Rising;
 	PhaseTime = 0.f;
 
+	// ゴールに入った時点でレティクルを消す
+	TArray<UUserWidget*> Reticles;
+	UWidgetBlueprintLibrary::GetAllWidgetsOfClass(this, Reticles, UReticleWidget::StaticClass(), false);
+	for (UUserWidget* Reticle : Reticles)
+	{
+		Reticle->SetVisibility(ESlateVisibility::Collapsed);
+	}
+	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
+	{
+		if (UBallCursorComponent* Cursor = PC->FindComponentByClass<UBallCursorComponent>())
+		{
+			Cursor->SetCursorHidden(true);
+		}
+	}
+
 	// 打ち上げた鉄球が部屋の外に出ても死なないように、GameMode の判定を止める
 	if (ABallGameMode* GameMode = GetWorld()->GetAuthGameMode<ABallGameMode>())
 	{
@@ -296,7 +315,7 @@ void ABallGoal::Explode(const FVector& Location)
 	{
 		B->SetActorHiddenInGame(true);
 	}
-	SpawnFirework(Location, ExplodeScale);
+	SpawnFirework(Location, ExplodeScale, FirstFireworkSystem);
 	if (ExplodeSound) UGameplayStatics::PlaySound2D(this, ExplodeSound, SoundVolume);
 	if (ClearBGM) UGameplayStatics::PlaySound2D(this, ClearBGM, BGMVolume);
 
@@ -306,10 +325,14 @@ void ABallGoal::Explode(const FVector& Location)
 	LookTarget = ExplodeLocation;
 }
 
-void ABallGoal::SpawnFirework(const FVector& Location, float Scale)
+void ABallGoal::SpawnFirework(const FVector& Location, float Scale, UNiagaraSystem* Override)
 {
-	if (FireworkSystems.Num() == 0) return;
-	UNiagaraSystem* System = FireworkSystems[FMath::RandRange(0, FireworkSystems.Num() - 1)];
+	UNiagaraSystem* System = Override;
+	if (!System)
+	{
+		if (FireworkSystems.Num() == 0) return;
+		System = FireworkSystems[FMath::RandRange(0, FireworkSystems.Num() - 1)];
+	}
 	if (!System) return;
 	UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, System, Location, FRotator::ZeroRotator, FVector(Scale));
 }

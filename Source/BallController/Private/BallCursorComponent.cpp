@@ -209,6 +209,14 @@ void UBallCursorComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 		SB_SCREEN(FColor::Red, TEXT("BallCursor: Draw Shape がオフで Arrow Texture が未設定です（BP_CursorController の BallCursor）"));
 	}
 
+	// ゴールに入ったあとは、ゲームのカーソルも OS のカーソルも出さない
+	if (bForceHidden)
+	{
+		SetSystemCursorHidden(PC, true);
+		CursorWidget->SetCursorState(false, FVector2D::ZeroVector, LastAngleDeg, false);
+		return;
+	}
+
 	// 一時停止中（操作説明パネルなど）は、いつもの OS のカーソルに戻す
 	const bool bPaused = PC->IsPaused();
 	const bool bHide = bHideSystemCursor && !bPaused && bHasLook;

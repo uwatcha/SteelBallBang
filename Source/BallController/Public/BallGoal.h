@@ -155,6 +155,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Fireworks")
 	TArray<TObjectPtr<UNiagaraSystem>> FireworkSystems;
 
+	// 鉄球が爆発する最初の一発だけに使う花火。空なら、上の Firework Systems からランダムで選ぶ
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Fireworks")
+	TObjectPtr<UNiagaraSystem> FirstFireworkSystem;
+
 	// 鉄球が爆発したときの花火の大きさ（倍率）
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Fireworks", meta=(ClampMin="0.0"))
 	float ExplodeScale = 2.f;
@@ -325,7 +329,7 @@ private:
 
 	void Launch();
 	void Explode(const FVector& Location);
-	void SpawnFirework(const FVector& Location, float Scale);
+	void SpawnFirework(const FVector& Location, float Scale, UNiagaraSystem* Override = nullptr);
 	void ShowCredits();
 	void HandleCreditsFinished();
 	void OpenTitleLevel();
