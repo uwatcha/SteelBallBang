@@ -9,6 +9,8 @@
 #include "GameFramework/PlayerStart.h" // [Claude]
 #include "BallCheckpoint.h"             // [Claude]
 #include "BallRoom.h"                   // [Claude]
+#include "BallMagnetRail.h"             // [Claude 12/6]
+#include "BallSafeZone.h"               // [Claude 12/6]
 #include "GameFramework/DamageType.h"   // [Claude]
 
 class ASteelBallPawn;
@@ -149,6 +151,16 @@ bool ABallGameMode::IsInsideAnySafeZone(const FVector& WorldLocation) const
 		bHasRoom = true;
 		if (It->IsInsideSafeZone(WorldLocation)) return true;
 	}
-	return !bHasRoom;
+	if (!bHasRoom) return true;
+	// [Claude 12/6] レールの周りと、生存範囲だけの箱も生存範囲にする
+	for (TActorIterator<ABallMagnetRail> It(GetWorld()); It; ++It)
+	{
+		if (It->IsInsideSafeZone(WorldLocation)) return true;
+	}
+	for (TActorIterator<ABallSafeZone> It(GetWorld()); It; ++It)
+	{
+		if (It->IsInsideSafeZone(WorldLocation)) return true;
+	}
+	return false;
 }
 // [Claude] ここまで
