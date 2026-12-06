@@ -2,6 +2,8 @@
 #include "BallCursorComponent.h"
 
 #include "ReticleWidget.h"
+#include "ABallGameMode.h"
+#include "TimerManager.h"
 #include "BallDebug.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
@@ -293,8 +295,55 @@ void UBallCursorComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	CursorWidget->SetCursorState(bHasLook, CursorPx / ViewportScale, LastAngleDeg, bInPoint);
 }
 
+void UBallCursorComponent::BeginPlay()
+{
+	Super::BeginPlay();
+	// リスポーンの通知を受け取る（タイトル画面など、BallGameMode でないレベルでは何もしない）
+	if (ABallGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<ABallGameMode>() : nullptr)
+	{
+		RespawnedHandle = GameMode->OnPlayerRespawned.AddUObject(this, &UBallCursorComponent::HandlePlayerRespawned);
+	}
+}
+
+void UBallCursorComponent::HandlePlayerRespawned(AController* Controller)
+{
+	if (!bResetMouseOnRespawn || Controller != GetOwner()) return;
+	if (ResetMouseDelay > 0.f)
+	{
+		GetWorld()->GetTimerManager().SetTimer(ResetMouseTimer, FTimerDelegate::CreateUObject(this, &UBallCursorComponent::ResetMouseToCenter), ResetMouseDelay, false);
+	}
+	else
+	{
+		ResetMouseToCenter();
+	}
+}
+
+void UBallCursorComponent::ResetMouseToCenter()
+{
+	APlayerController* PC = Cast<APlayerController>(GetOwner());
+	if (PC == nullptr || !PC->IsLocalController()) return;
+	// ほかのウィンドウを触っているときにカーソルを奪わないよう、ゲーム画面にフォーカスがあるときだけ動かす
+	const ULocalPlayer* LocalPlayer = PC->GetLocalPlayer();
+	const FViewport* Viewport = (LocalPlayer && LocalPlayer->ViewportClient) ? LocalPlayer->ViewportClient->Viewport : nullptr;
+	if (Viewport == nullptr || !Viewport->HasFocus()) return;
+	int32 SizeX = 0, SizeY = 0;
+	PC->GetViewportSize(SizeX, SizeY);
+	if (SizeX <= 0 || SizeY <= 0) return;
+	// レティクルの中心は、CursorController と同じく画面の中央
+	PC->SetMouseLocation(SizeX / 2, SizeY / 2);
+}
+
 void UBallCursorComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(ResetMouseTimer);
+		if (ABallGameMode* GameMode = World->GetAuthGameMode<ABallGameMode>())
+		{
+			GameMode->OnPlayerRespawned.Remove(RespawnedHandle);
+		}
+	}
+	RespawnedHandle.Reset();
 	if (APlayerController* PC = Cast<APlayerController>(GetOwner()))
 	{
 		SetSystemCursorHidden(PC, false);

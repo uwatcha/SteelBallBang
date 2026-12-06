@@ -4,6 +4,7 @@
 // - 矢印の凹んだ点（基準点）がレティクルの外周円より外に出ないようにする（OS のカーソル位置も円の上に戻す）
 // - カーソルが Damping の中心点にある間は、同じ色の円に差し替える
 // - 形（矢印の4点・円）は C++ で直接描くので、色・枠線の太さ・形を詳細パネルから調整できる（画像を使う方式も残している）
+// - 鉄球がリスポーンしたら、マウスカーソルを画面の中央（レティクルの中心点）に戻す
 // User が書いた CursorController / ReticleWidget のコードは変更せず、外から読むだけにしている。
 
 #pragma once
@@ -81,6 +82,7 @@ public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 protected:
+	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
@@ -186,8 +188,27 @@ private:
 	UPROPERTY(EditAnywhere, Category="Cursor|Behavior")
 	FName ReticleCircleWidgetName = TEXT("Circle");
 
+	// ====== リスポーン ======
+
+	// 鉄球がリスポーンしたら、マウスカーソルを画面の中央（レティクルの中心点 = Force がかからず Damping が効く位置）に戻す。
+	// 戻さないと、死ぬ前のカーソル位置（外周円の上なら MaxForce）のまま、復活した瞬間に鉄球が走り出す
+	UPROPERTY(EditAnywhere, Category="Cursor|Respawn")
+	bool bResetMouseOnRespawn = true;
+
+	// リスポーンしてからカーソルを戻すまでの秒数（0 ならすぐ）
+	UPROPERTY(EditAnywhere, Category="Cursor|Respawn", meta=(EditCondition="bResetMouseOnRespawn", ClampMin="0"))
+	float ResetMouseDelay = 0.f;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UBallCursorWidget> CursorWidget;
+
+	FDelegateHandle RespawnedHandle;
+	FTimerHandle ResetMouseTimer;
+
+	// ABallGameMode::OnPlayerRespawned から呼ばれる
+	void HandlePlayerRespawned(AController* Controller);
+	// マウスカーソルを画面の中央に移す（ゲーム画面にフォーカスがあるときだけ）
+	void ResetMouseToCenter();
 
 	TWeakObjectPtr<UReticleWidget> Reticle;
 
