@@ -20,6 +20,14 @@ ABallSlopeRoom::ABallSlopeRoom()
 	// 当たり判定は、壁1つごとの凸形状（下の AddCollisionConvexMesh）で作る
 	SideWalls->bUseComplexAsSimpleCollision = false;
 	SideWalls->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+
+	// [12/6 Claude] 斜めの透明の壁。当たり判定の設定は OnConstruction の SetupInvisibleWallComponent で行う
+	InvisibleSideWalls = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("InvisibleSideWalls"));
+	InvisibleSideWalls->SetupAttachment(Root);
+	InvisibleSideWalls->bUseComplexAsSimpleCollision = false;
+	InvisibleSideWalls->SetCastShadow(false);
+	InvisibleSideWalls->SetCanEverAffectNavigation(false);
+	InvisibleSideWalls->SetHiddenInGame(true);
 }
 
 void ABallSlopeRoom::OnConstruction(const FTransform& Transform)
@@ -32,11 +40,24 @@ void ABallSlopeRoom::OnConstruction(const FTransform& Transform)
 	WallUVs.Reset();
 	SideWalls->ClearAllMeshSections();
 	SideWalls->ClearCollisionConvexMeshes();
+	InvisibleSideWalls->ClearCollisionConvexMeshes();
+	InvisibleSideWalls->ClearAllMeshSections();
+	InvisibleVerts.Reset();
+	InvisibleTris.Reset();
+	InvisibleNormals.Reset();
+	InvisibleUVs.Reset();
 
 	// ここで壁が組み立てられ、斜めの部分は AddWallPiece から WallVerts などにたまる
 	Super::OnConstruction(Transform);
 
 	SideWalls->SetRelativeLocation(GetCenterOffset());
+	InvisibleSideWalls->SetRelativeLocation(GetCenterOffset());
+	if (InvisibleVerts.Num() > 0)
+	{
+		InvisibleSideWalls->CreateMeshSection_LinearColor(0, InvisibleVerts, InvisibleTris, InvisibleNormals, InvisibleUVs,
+			TArray<FLinearColor>(), TArray<FProcMeshTangent>(), /*bCreateCollision=*/false);
+	}
+	SetupInvisibleWallComponent(InvisibleSideWalls);
 	if (WallVerts.Num() > 0)
 	{
 		SideWalls->CreateMeshSection_LinearColor(0, WallVerts, WallTris, WallNormals, WallUVs,
@@ -168,25 +189,31 @@ void ABallSlopeRoom::AddSlopedWall(float X0, float X1, float Normal, float ZFrom
 	AddQuad(P000, P001, P011, P010, FVector(-1.f, 0.f, 0.f)); // 始点側
 	AddQuad(P100, P110, P111, P101, FVector( 1.f, 0.f, 0.f)); // 終点側
 
-	// 当たり判定（8つの角を囲む凸形状）
-	SideWalls->AddCollisionConvexMesh({ P000, P100, P010, P110, P001, P101, P011, P111 });
+	// 当たり判定（8つの角を囲む凸形状）。[12/6 Claude] 透明の壁なら透明の壁のコンポーネントに入れる
+	(bBuildingInvisibleWall ? InvisibleSideWalls : SideWalls)->AddCollisionConvexMesh({ P000, P100, P010, P110, P001, P101, P011, P111 });
 }
 
 void ABallSlopeRoom::AddQuad(const FVector& P0, const FVector& P1, const FVector& P2, const FVector& P3, const FVector& Normal)
 {
-	const int32 Base = WallVerts.Num();
+	// [12/6 Claude] 透明の壁を組み立て中なら、透明の壁のメッシュにためる
+	TArray<FVector>& Verts = bBuildingInvisibleWall ? InvisibleVerts : WallVerts;
+	TArray<int32>& Tris = bBuildingInvisibleWall ? InvisibleTris : WallTris;
+	TArray<FVector>& Normals = bBuildingInvisibleWall ? InvisibleNormals : WallNormals;
+	TArray<FVector2D>& UVs = bBuildingInvisibleWall ? InvisibleUVs : WallUVs;
+
+	const int32 Base = Verts.Num();
 	for (const FVector& P : { P0, P1, P2, P3 })
 	{
-		WallVerts.Add(P);
-		WallNormals.Add(Normal);
+		Verts.Add(P);
+		Normals.Add(Normal);
 		// 1m = UV 1 のかんたんな投影
 		const FVector2D UV = FMath::Abs(Normal.Z) > 0.5f ? FVector2D(P.X, P.Y)
 			: (FMath::Abs(Normal.X) > 0.5f ? FVector2D(P.Y, P.Z) : FVector2D(P.X, P.Z));
-		WallUVs.Add(UV / 100.f);
+		UVs.Add(UV / 100.f);
 	}
 	// 表裏どちらの向きでも見えるように、両回りの三角形を入れる
-	WallTris.Append({ Base, Base + 1, Base + 2, Base, Base + 2, Base + 3 });
-	WallTris.Append({ Base, Base + 2, Base + 1, Base, Base + 3, Base + 2 });
+	Tris.Append({ Base, Base + 1, Base + 2, Base, Base + 2, Base + 3 });
+	Tris.Append({ Base, Base + 2, Base + 1, Base, Base + 3, Base + 2 });
 }
 
 void ABallSlopeRoom::Tick(float DeltaSeconds)

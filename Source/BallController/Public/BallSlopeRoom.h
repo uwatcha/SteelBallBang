@@ -76,6 +76,10 @@ protected:
 	// 横の壁の斜めの部分（数値から自動で作るので、詳細パネルには出さない）
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> SideWalls;
+
+	// [12/6 Claude] 横の透明の壁の斜めの部分（凸形状の当たり判定だけ。メッシュは作らない）
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> InvisibleSideWalls;
 	virtual float GetWallBottomDepth() const override;
 	virtual FVector GetCenterOffset() const override;
 
@@ -104,4 +108,10 @@ private:
 	TArray<int32> WallTris;
 	TArray<FVector> WallNormals;
 	TArray<FVector2D> WallUVs;
+
+	// [12/6 Claude] 組み立て中の斜めの透明の壁のメッシュ（Show Invisible Walls In Editor で確認用に表示する）
+	TArray<FVector> InvisibleVerts;
+	TArray<int32> InvisibleTris;
+	TArray<FVector> InvisibleNormals;
+	TArray<FVector2D> InvisibleUVs;
 };

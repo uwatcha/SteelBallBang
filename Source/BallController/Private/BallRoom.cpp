@@ -83,6 +83,13 @@ ABallRoom::ABallRoom()
 	FloorBoxes = MakeBoxes(this, Root, TEXT("FloorBoxes"), Cube);
 	WallBoxes = MakeBoxes(this, Root, TEXT("WallBoxes"), Cube);
 
+	// [12/6 Claude] 透明の壁。当たり判定の設定は Rebuild の SetupInvisibleWallComponent で行う
+	InvisibleWallBoxes = MakeBoxes(this, Root, TEXT("InvisibleWallBoxes"), Cube);
+	InvisibleWallBoxes->SetCastShadow(false);
+	InvisibleWallBoxes->SetCanEverAffectNavigation(false);
+	InvisibleWallBoxes->SetHiddenInGame(true);
+	InvisibleWallBoxes->SetVisibility(false);
+
 	FloorMesh = CreateDefaultSubobject<UDynamicMeshComponent>(TEXT("FloorMesh"));
 	FloorMesh->SetupAttachment(Root);
 	FloorMesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
@@ -286,6 +293,8 @@ void ABallRoom::Rebuild()
 {
 	FloorBoxes->ClearInstances();
 	WallBoxes->ClearInstances();
+	InvisibleWallBoxes->ClearInstances();
+	InvisibleWallBoxes->SetRelativeLocation(GetCenterOffset());
 
 	// 坂の部屋などは、部屋の中心をアクターの位置からずらす
 	FloorBoxes->SetRelativeLocation(GetCenterOffset());
@@ -314,6 +323,18 @@ void ABallRoom::Rebuild()
 	if (bWallMinusX) { BuildWall(ERoomSide::MinusX); }
 	if (bWallPlusY)  { BuildWall(ERoomSide::PlusY); }
 	if (bWallMinusY) { BuildWall(ERoomSide::MinusY); }
+
+	// [12/6 Claude] 透明の壁（壁のある面だけ）
+	SetupInvisibleWallComponent(InvisibleWallBoxes);
+	if (bInvisibleWalls && !bCeiling && SafeZoneTopMargin > KINDA_SMALL_NUMBER)
+	{
+		bBuildingInvisibleWall = true;
+		if (bWallPlusX)  { BuildInvisibleWall(ERoomSide::PlusX); }
+		if (bWallMinusX) { BuildInvisibleWall(ERoomSide::MinusX); }
+		if (bWallPlusY)  { BuildInvisibleWall(ERoomSide::PlusY); }
+		if (bWallMinusY) { BuildInvisibleWall(ERoomSide::MinusY); }
+		bBuildingInvisibleWall = false;
+	}
 
 	ApplyColor(FloorBoxes, FloorColor, FloorMaterial);
 	ApplyColor(WallBoxes, WallColor, WallMaterial);
@@ -808,8 +829,109 @@ void ABallRoom::BuildWall(ERoomSide Side)
 	}
 }
 
+void ABallRoom::SetupInvisibleWallComponent(UPrimitiveComponent* Comp) const
+{
+	if (Comp == nullptr)
+	{
+		return;
+	}
+	// 何でも止める静的な物。ただし Visibility（接地判定やマウスのトレース）は通し、カメラは設定しだい
+	Comp->SetCollisionEnabled(bInvisibleWalls ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+	Comp->SetCollisionObjectType(ECC_WorldStatic);
+	Comp->SetCollisionResponseToAllChannels(ECR_Block);
+	Comp->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+	Comp->SetCollisionResponseToChannel(ECC_Camera, bInvisibleWallBlocksCamera ? ECR_Block : ECR_Ignore);
+	Comp->SetHiddenInGame(true);
+	Comp->SetVisibility(bInvisibleWalls && bShowInvisibleWallsInEditor);
+}
+
+void ABallRoom::BuildInvisibleWall(ERoomSide Side)
+{
+	// 壁の上端から、生存範囲の上面（壁の上端 + Safe Zone Top Margin）まで
+	const float ZFrom = FMath::Max(WallHeight, 0.f);
+	const float ZTo = ZFrom + SafeZoneTopMargin;
+
+	// 壁に沿った範囲と、壁の厚さの真ん中の位置は BuildWall と同じ
+	const bool bAlongX = (Side == ERoomSide::PlusY || Side == ERoomSide::MinusY);
+	const float HalfT = WallThickness * 0.5f;
+	float UMin, UMax;
+	if (bAlongX)
+	{
+		UMin = -RoomSize.X * 0.5f;
+		UMax =  RoomSize.X * 0.5f;
+	}
+	else
+	{
+		UMin = -RoomSize.Y * 0.5f + (bWallMinusY ? WallThickness : 0.f);
+		UMax =  RoomSize.Y * 0.5f - (bWallPlusY  ? WallThickness : 0.f);
+	}
+	if (UMax - UMin <= KINDA_SMALL_NUMBER)
+	{
+		return;
+	}
+	float Normal = 0.f;
+	switch (Side)
+	{
+	case ERoomSide::PlusX:  Normal =  RoomSize.X * 0.5f - HalfT; break;
+	case ERoomSide::MinusX: Normal = -RoomSize.X * 0.5f + HalfT; break;
+	case ERoomSide::PlusY:  Normal =  RoomSize.Y * 0.5f - HalfT; break;
+	case ERoomSide::MinusY: Normal = -RoomSize.Y * 0.5f + HalfT; break;
+	}
+
+	// 壁の上端まで抜けている穴（上から鉄球が通れる穴）だけを避ける。上に壁が残る穴の上は、壁と同じくふさぐ
+	TArray<TPair<float, float>> Holes;
+	TArray<float> Cuts = { UMin, UMax };
+	for (const FRoomOpening& O : Openings)
+	{
+		if (O.Side != Side || O.Width <= 0.f || (O.bUseHeight && O.Height <= 0.f))
+		{
+			continue;
+		}
+		const bool bReachesTop = !O.bUseHeight || O.Bottom + O.Height >= WallHeight - KINDA_SMALL_NUMBER;
+		if (!bReachesTop)
+		{
+			continue;
+		}
+		const float U0 = FMath::Clamp(O.Offset - O.Width * 0.5f, UMin, UMax);
+		const float U1 = FMath::Clamp(O.Offset + O.Width * 0.5f, UMin, UMax);
+		if (U1 - U0 > KINDA_SMALL_NUMBER)
+		{
+			Holes.Add({ U0, U1 });
+			Cuts.Add(U0);
+			Cuts.Add(U1);
+		}
+	}
+	Cuts.Sort();
+
+	for (int32 i = 0; i + 1 < Cuts.Num(); ++i)
+	{
+		const float U0 = Cuts[i];
+		const float U1 = Cuts[i + 1];
+		if (U1 - U0 <= KINDA_SMALL_NUMBER)
+		{
+			continue;
+		}
+		const float UMid = (U0 + U1) * 0.5f;
+		bool bInHole = false;
+		for (const TPair<float, float>& H : Holes)
+		{
+			if (H.Key <= UMid && UMid <= H.Value)
+			{
+				bInHole = true;
+				break;
+			}
+		}
+		if (!bInHole)
+		{
+			// bBuildingInvisibleWall が立っているので、透明の壁に入る（坂の部屋では斜めの透明の壁になる）
+			AddWallPiece(bAlongX, Normal, U0, U1, ZFrom, ZTo);
+		}
+	}
+}
+
 void ABallRoom::AddWallPiece(bool bAlongX, float Normal, float U0, float U1, float ZFrom, float ZTo)
 {
+	UInstancedStaticMeshComponent* Target = bBuildingInvisibleWall ? InvisibleWallBoxes.Get() : WallBoxes.Get();
 	// その場所の床の上面の高さを足す（平らな部屋では 0）
 	const float UMid = (U0 + U1) * 0.5f;
 	const float ZMid = GetFloorZ(bAlongX ? UMid : Normal) + (ZFrom + ZTo) * 0.5f;
@@ -817,11 +939,11 @@ void ABallRoom::AddWallPiece(bool bAlongX, float Normal, float U0, float U1, flo
 	const float Width = U1 - U0;
 	if (bAlongX)
 	{
-		AddBox(WallBoxes, FVector(UMid, Normal, ZMid), FVector(Width, WallThickness, Height));
+		AddBox(Target, FVector(UMid, Normal, ZMid), FVector(Width, WallThickness, Height));
 	}
 	else
 	{
-		AddBox(WallBoxes, FVector(Normal, UMid, ZMid), FVector(WallThickness, Width, Height));
+		AddBox(Target, FVector(Normal, UMid, ZMid), FVector(WallThickness, Width, Height));
 	}
 }
 

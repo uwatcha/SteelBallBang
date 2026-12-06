@@ -260,6 +260,24 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Room|SafeZone", meta=(ClampMin="0.0"))
 	float SafeZoneTopMargin = 1000.f;
 
+	// ===== 透明の壁（鉄球が壁を飛び越えて部屋の外へ出ないようにする） =====
+	// [12/6 Claude] 壁の真上に、生存範囲（Safe Area）の上面まで届く、見えない壁を立てる。
+	// Openings の穴のうち壁の上端まで抜けている穴（Use Height がオフ、または穴の上端が壁の上端以上）の真上には作らない。
+	// Room|Parts で壁をオフにした面には作らない（連結で隣の部屋が境目の壁と穴を持つときは、隣の部屋の透明の壁に穴があく）。
+	// 天井がある部屋では作らない。高さは「壁の上端 〜 壁の上端 + Safe Zone Top Margin」
+
+	// オンなら透明の壁を作る
+	UPROPERTY(EditAnywhere, Category="Room|InvisibleWall")
+	bool bInvisibleWalls = false;
+
+	// オンなら、透明の壁がカメラ（Spring Arm の当たり判定）も止める。オフならカメラはすり抜ける
+	UPROPERTY(EditAnywhere, Category="Room|InvisibleWall", meta=(EditCondition="bInvisibleWalls"))
+	bool bInvisibleWallBlocksCamera = false;
+
+	// オンなら、エディタのビューポートで透明の壁を箱で表示する（確認用。ゲーム中はいつも見えない）
+	UPROPERTY(EditAnywhere, Category="Room|InvisibleWall", meta=(EditCondition="bInvisibleWalls"))
+	bool bShowInvisibleWallsInEditor = false;
+
 	// ===== 隣の部屋とつなげる（エディタ上だけ。位置と向きを自動で決める） =====
 	// Link To に部屋を入れると、この部屋はその部屋の Link Side の辺にぴったりくっつく。
 	// 基準の部屋の大きさや位置を変えると、この部屋も自動で動く（この部屋につながる部屋も連鎖して動く）。
@@ -346,6 +364,10 @@ protected:
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> WallBoxes;
 
+	// [12/6 Claude] 透明の壁（当たり判定だけ。見た目は Show Invisible Walls In Editor のときだけエディタに出る）
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> InvisibleWallBoxes;
+
 	// 床の穴があるときの床（穴をくり抜いたメッシュ）
 	UPROPERTY()
 	TObjectPtr<UDynamicMeshComponent> FloorMesh;
@@ -377,6 +399,12 @@ protected:
 	// 壁の1ピース（穴で区切られた区間 U0〜U1、高さ ZFrom〜ZTo）を追加する。高さはその場所の床の上面から。
 	// bAlongX = X 方向に伸びる壁（±Y の面）、Normal = 壁の中心線の位置。坂の部屋は斜めの形に差し替える
 	virtual void AddWallPiece(bool bAlongX, float Normal, float U0, float U1, float ZFrom, float ZTo);
+
+	// [12/6 Claude] いま透明の壁を組み立て中か。AddWallPiece の追加先を、普通の壁ではなく透明の壁にする
+	bool bBuildingInvisibleWall = false;
+
+	// [12/6 Claude] 透明の壁のコンポーネントの当たり判定と表示を、今の設定に合わせる（坂の部屋の斜めの透明の壁にも使う）
+	void SetupInvisibleWallComponent(UPrimitiveComponent* Comp) const;
 
 	// 床の上面から、壁の下端までの深さ (cm)。床の縁を壁で覆うため
 	virtual float GetWallBottomDepth() const { return FloorThickness; }
@@ -429,6 +457,9 @@ private:
 
 	// 1面ぶんの壁を、穴を避けて箱に分けて追加する
 	void BuildWall(ERoomSide Side);
+
+	// [12/6 Claude] 1面ぶんの透明の壁を、壁の上端より上に、上まで抜けた穴を避けて追加する
+	void BuildInvisibleWall(ERoomSide Side);
 
 	// FloorMesh から床の穴をくり抜く
 	void CutFloorHoles();
