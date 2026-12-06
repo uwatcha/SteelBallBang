@@ -40,4 +40,7 @@ protected:
 	// オンなら、今のチェックポイントになったときに画面に部屋の名前を出す
 	UPROPERTY(EditAnywhere, Category="Checkpoint")
 	bool bShowMessage = true;
+
+	// [Claude 12/6] 一度でも今のチェックポイントになったか（2回目からは更新の音を鳴らさない）
+	bool bReachedOnce = false;
 };

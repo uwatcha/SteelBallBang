@@ -43,6 +43,13 @@ void ABallCheckpoint::Tick(float DeltaSeconds)
 	if (FMath::Abs(Local.X) <= Extent.X && FMath::Abs(Local.Y) <= Extent.Y && FMath::Abs(Local.Z) <= Extent.Z)
 	{
 		GameMode->SetCurrentCheckpoint(this);
+		// [Claude 12/6] 初めて来たチェックポイントだけ音を鳴らす。
+		// ゲーム開始直後（最初の部屋に出てきたとき）は、更新したわけではないので鳴らさない
+		if (!bReachedOnce && GetWorld()->GetTimeSeconds() > 1.f)
+		{
+			GameMode->PlayCheckpointSound();
+		}
+		bReachedOnce = true;
 		if (bShowMessage && GEngine)
 		{
 			SB_SCREEN_MSG(2.f, FColor::Green,

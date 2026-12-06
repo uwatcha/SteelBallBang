@@ -10,6 +10,8 @@
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -229,7 +231,20 @@ void ABallDoor::Tick(float DeltaSeconds)
 
 	if (FMath::IsNearlyEqual(CurrentOffset, Target))
 	{
+		MoveDirection = 0; // [Claude 12/6]
 		return;
+	}
+
+	// [Claude 12/6] 動き出した瞬間・向きが変わった瞬間に、開く/閉じる音を鳴らす
+	const int32 NewDirection = Target > CurrentOffset ? 1 : -1;
+	if (NewDirection != MoveDirection)
+	{
+		MoveDirection = NewDirection;
+		USoundBase* Sound = NewDirection > 0 ? OpenSound : CloseSound;
+		if (Sound)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, Sound, DoorMesh->GetComponentLocation(), NewDirection > 0 ? OpenSoundVolume : CloseSoundVolume);
+		}
 	}
 
 	CurrentOffset = FMath::FInterpConstantTo(CurrentOffset, Target, DeltaSeconds, Speed);

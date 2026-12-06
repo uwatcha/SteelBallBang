@@ -8,6 +8,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
@@ -126,6 +128,12 @@ void ABallBumper::HandleHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UP
 	LastBounceTime = Now;
 
 	OtherComp->SetPhysicsLinearVelocity(NewVelocity);
+
+	// [Claude 12/6] 弾いたときの音
+	if (HitSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, HitSound, Hit.ImpactPoint, HitSoundVolume);
+	}
 }
 
 bool ABallBumper::ComputeBounceVelocity(UPrimitiveComponent* OtherComp, const FHitResult& Hit, FVector& OutVelocity) const

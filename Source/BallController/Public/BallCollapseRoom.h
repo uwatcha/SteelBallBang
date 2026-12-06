@@ -14,6 +14,7 @@ class AController;
 class UDynamicMesh;
 class UDynamicMeshComponent;
 class ABallCollapseRoom;
+class USoundBase;
 
 // 崩れが完全に終わった（全部のタイルが落ちきった）ときの通知。復活で元に戻るまで1回だけ
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCollapseFinished, ABallCollapseRoom*, Room);
@@ -133,6 +134,14 @@ protected:
 	// 鉄球の中心がタイルの上面からこの高さ (cm) 以内に来たら「乗った」とみなす
 	UPROPERTY(EditAnywhere, Category="Room|Collapse", meta=(ClampMin="0.0"))
 	float TriggerHeight = 150.f;
+
+	// [Claude 12/6] タイルが落ち始めた瞬間に鳴らす音（空なら鳴らさない）。
+	// 同じフレームに何枚落ち始めても1回だけ、落ち始めたタイルの真ん中の位置で鳴らす
+	UPROPERTY(EditAnywhere, Category="Room|Collapse|Sound")
+	TObjectPtr<USoundBase> CollapseSound;
+
+	UPROPERTY(EditAnywhere, Category="Room|Collapse|Sound", meta=(ClampMin="0.0"))
+	float CollapseSoundVolume = 1.f;
 
 	// ===== 連鎖 =====
 

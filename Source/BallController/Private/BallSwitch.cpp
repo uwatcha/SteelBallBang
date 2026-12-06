@@ -11,6 +11,8 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Engine/CollisionProfile.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
@@ -333,7 +335,17 @@ void ABallSwitch::SetPressed(bool bNewPressed)
 	bPressed = bNewPressed;
 	SB_LOG(LogTemp, Log, TEXT("%s pressed=%d (Group=%s)"), *GetName(), bPressed, *GroupName.ToString());
 	RefreshGroup();
+	PlayPressedSound(bPressed); // [Claude 12/6]
 	OnPressedChanged.Broadcast(this, bPressed); // [Claude 12/4]
+}
+
+// [Claude 12/6]
+void ABallSwitch::PlayPressedSound(bool bNowPressed)
+{
+	if (USoundBase* Sound = bNowPressed ? OnSound : OffSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, GetActorLocation(), bNowPressed ? OnSoundVolume : OffSoundVolume);
+	}
 }
 
 void ABallSwitch::Tick(float DeltaSeconds)
@@ -363,6 +375,7 @@ void ABallSwitch::Tick(float DeltaSeconds)
 			{
 				bPressed = bTouching;
 				UpdateColor();
+				PlayPressedSound(bPressed); // [Claude 12/6]
 				OnPressedChanged.Broadcast(this, bPressed); // [Claude 12/4]
 			}
 		}

@@ -6,6 +6,7 @@
 #include "ABallGameMode.generated.h"
 
 class APlayerStart;
+class USoundBase; // [Claude 12/6]
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnPawnDied, AController*);
 // [Claude] 鉄球が復活した（チェックポイントで出し直した）ときの通知。死んだら元に戻したいギミックが受け取る
@@ -41,7 +42,27 @@ class BALLCONTROLLER_API ABallGameMode : public AGameModeBase
 		// WorldLocation が、どれかの BallRoom の生存範囲の中にあるか（鉄球のほか、鉄箱が穴に落ちたかの判定にも使う）。
 		// BallRoom が1つもないレベルでは常に true
 		bool IsInsideAnySafeZone(const FVector& WorldLocation) const;
+
+		// [Claude 12/6] チェックポイントを更新した音を鳴らす（BallCheckpoint が初めて今のチェックポイントになったときに呼ぶ）
+		void PlayCheckpointSound();
 		// [Claude] ここまで
+
+protected:
+	// [Claude 12/6] 鉄球が落ちて死んだ瞬間（RequestRespawn の時点）に鳴らす音（UI の音として 2D で鳴らす。空なら鳴らさない）。
+	// BP_SteelBallGameMode のクラスのデフォルトで設定する
+	UPROPERTY(EditAnywhere, Category="Sound")
+	TObjectPtr<USoundBase> FallSound;
+
+	UPROPERTY(EditAnywhere, Category="Sound", meta=(ClampMin="0.0"))
+	float FallSoundVolume = 1.f;
+
+	// [Claude 12/6] チェックポイントを更新したときに鳴らす音（2D。空なら鳴らさない）。
+	// 一度更新したチェックポイントに戻ってきたときは鳴らない。チェックポイントは部屋の子アクターなので、ここで一括で設定する
+	UPROPERTY(EditAnywhere, Category="Sound")
+	TObjectPtr<USoundBase> CheckpointSound;
+
+	UPROPERTY(EditAnywhere, Category="Sound", meta=(ClampMin="0.0"))
+	float CheckpointSoundVolume = 1.f;
 
 protected:
 	// [Claude] 最初に出てくる場所を選ぶ。標準ではすべての PlayerStart（チェックポイントも含む）からランダムに選ぶので、

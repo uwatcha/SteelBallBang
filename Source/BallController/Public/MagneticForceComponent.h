@@ -17,6 +17,7 @@ class UPrimitiveComponent;
 class UProceduralMeshComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
+class UAudioComponent; // [Claude 12/6]
 
 UCLASS(ClassGroup=(Ability), meta=(BlueprintSpawnableComponent), PrioritizeCategories=("MagneticForce", "Ability"))
 class BALLCONTROLLER_API UMagneticForceComponent : public UBallAbilityComponent
@@ -76,6 +77,13 @@ private:
 
 	// キーを離したら、つかんでいた対象を全て手放す
 	virtual void OnAbilityCompleted() override;
+
+	// [Claude 12/6] キーを押して発動したとき（発動の音を鳴らす）
+	virtual void OnAbilityStarted() override;
+
+	// [Claude 12/6] 発動中に鳴らし続ける音（DataAsset の MFLoopSound があるときだけ作る）
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> LoopAudio;
 
 	// 鉄球の物理の本体（Pawn のルート）
 	UPrimitiveComponent* GetBallBody() const;

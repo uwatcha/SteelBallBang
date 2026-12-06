@@ -12,6 +12,7 @@
 #include "BallMagnetRail.h"             // [Claude 12/6]
 #include "BallSafeZone.h"               // [Claude 12/6]
 #include "GameFramework/DamageType.h"   // [Claude]
+#include "Sound/SoundBase.h"             // [Claude 12/6]
 
 class ASteelBallPawn;
 
@@ -64,10 +65,18 @@ bool ABallGameMode::RespawnPlayer(AController* Controller)
 APlayerStart* ABallGameMode::GetCurrentCheckpoint() const { return CurrentCheckpoint.Get(); }
 void ABallGameMode::SetCurrentCheckpoint(APlayerStart* Checkpoint) { CurrentCheckpoint = Checkpoint; }
 
+// [Claude 12/6]
+void ABallGameMode::PlayCheckpointSound()
+{
+	if (CheckpointSound) UGameplayStatics::PlaySound2D(this, CheckpointSound, CheckpointSoundVolume);
+}
+
 void ABallGameMode::RequestRespawn(AController* Controller, float Delay)
 {
 	if (Controller == nullptr) return;
 	OnPawnDied.Broadcast(Controller);
+	// [Claude 12/6] 落ちた音
+	if (FallSound) UGameplayStatics::PlaySound2D(this, FallSound, FallSoundVolume);
 	TWeakObjectPtr<AController> WeakController = Controller;
 	GetWorldTimerManager().SetTimer(RespawnTimer, FTimerDelegate::CreateWeakLambda(this, [this, WeakController]()
 	{

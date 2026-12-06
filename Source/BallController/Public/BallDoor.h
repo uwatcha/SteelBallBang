@@ -13,6 +13,7 @@ class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class ULineBatchComponent;
+class USoundBase;
 
 // [Claude 12/4] 扉がスイッチの何を見て開閉するか
 UENUM(BlueprintType)
@@ -111,6 +112,20 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Door|Color")
 	TObjectPtr<UMaterialInterface> BaseMaterial;
 
+	// [Claude 12/6] 開き始めた（沈み始めた）瞬間に、扉の位置で鳴らす音（空なら鳴らさない）
+	UPROPERTY(EditAnywhere, Category="Door|Sound")
+	TObjectPtr<USoundBase> OpenSound;
+
+	UPROPERTY(EditAnywhere, Category="Door|Sound", meta=(ClampMin="0.0"))
+	float OpenSoundVolume = 1.f;
+
+	// [Claude 12/6] 閉じ始めた（上がり始めた）瞬間に、扉の位置で鳴らす音（空なら鳴らさない）
+	UPROPERTY(EditAnywhere, Category="Door|Sound")
+	TObjectPtr<USoundBase> CloseSound;
+
+	UPROPERTY(EditAnywhere, Category="Door|Sound", meta=(ClampMin="0.0"))
+	float CloseSoundVolume = 1.f;
+
 	// [Claude 12/6] ゲーム中、連動するスイッチからこの扉まで線を引く（どのスイッチがどの扉に効くかを見せる）
 	UPROPERTY(EditAnywhere, Category="Door|Switch Line")
 	bool bShowSwitchLines = false;
@@ -178,6 +193,9 @@ private:
 
 	// 今どれだけ沈んでいるか (cm)
 	float CurrentOffset = 0.f;
+
+	// [Claude 12/6] 今動いている向き（+1 = 開く、-1 = 閉じる、0 = 止まっている）。動き出し・向きが変わった瞬間に音を鳴らすため
+	int32 MoveDirection = 0;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> DoorMaterial;

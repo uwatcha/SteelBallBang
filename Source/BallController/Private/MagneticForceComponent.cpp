@@ -17,6 +17,9 @@
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Components/AudioComponent.h" // [Claude 12/6]
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 
 UMagneticForceComponent::UMagneticForceComponent()
 {
@@ -63,6 +66,11 @@ void UMagneticForceComponent::BeginPlay()
 void UMagneticForceComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	Held.Reset();
+	if (LoopAudio) // [Claude 12/6]
+	{
+		LoopAudio->Stop();
+		LoopAudio = nullptr;
+	}
 	if (LightningComponent)
 	{
 		LightningComponent->DestroyComponent();
@@ -75,6 +83,37 @@ void UMagneticForceComponent::OnAbilityCompleted()
 {
 	// 離したら全て手放す。対象はそのまま物理で転がって止まる
 	Held.Reset();
+
+	// [Claude 12/6] 発動中の音をフェードアウトして、終わりの音を鳴らす
+	if (LoopAudio)
+	{
+		LoopAudio->FadeOut(TuningData ? TuningData->MFLoopFadeOutTime : 0.2f, 0.f);
+		LoopAudio = nullptr;
+	}
+	if (TuningData && TuningData->MFEndSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, TuningData->MFEndSound, GetOwner()->GetActorLocation(), TuningData->MFEndSoundVolume);
+	}
+}
+
+// [Claude 12/6] 発動の音と、発動中に鳴らし続ける音
+void UMagneticForceComponent::OnAbilityStarted()
+{
+	if (TuningData == nullptr) return;
+	if (TuningData->MFStartSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, TuningData->MFStartSound, GetOwner()->GetActorLocation(), TuningData->MFStartSoundVolume);
+	}
+	if (LoopAudio)
+	{
+		LoopAudio->Stop();
+		LoopAudio = nullptr;
+	}
+	if (TuningData->MFLoopSound)
+	{
+		LoopAudio = UGameplayStatics::SpawnSoundAttached(TuningData->MFLoopSound, GetOwner()->GetRootComponent(), NAME_None,
+			FVector::ZeroVector, EAttachLocation::KeepRelativeOffset, /*bStopWhenAttachedToDestroyed=*/true, TuningData->MFLoopSoundVolume);
+	}
 }
 
 UPrimitiveComponent* UMagneticForceComponent::GetBallBody() const

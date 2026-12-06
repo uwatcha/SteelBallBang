@@ -13,6 +13,7 @@ class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class UMyPrimaryDataAsset;
 class UProceduralMeshComponent;
+class USoundBase;
 
 // 見た目の質感（M_BumperLook のパラメータ）
 USTRUCT(BlueprintType)
@@ -111,6 +112,13 @@ protected:
 	// 円柱の高さ (cm)。アクターの位置 = 底面の中心
 	UPROPERTY(EditAnywhere, Category="Bumper", meta=(ClampMin="1.0"))
 	float Height = 100.f;
+
+	// [Claude 12/6] 鉄球を弾いた瞬間に、当たった位置で鳴らす音（空なら鳴らさない）
+	UPROPERTY(EditAnywhere, Category="Bumper|Sound")
+	TObjectPtr<USoundBase> HitSound;
+
+	UPROPERTY(EditAnywhere, Category="Bumper|Sound", meta=(ClampMin="0.0"))
+	float HitSoundVolume = 1.f;
 
 	// 本体の色（ピンクの部分）
 	UPROPERTY(EditAnywhere, Category="Bumper|Color")

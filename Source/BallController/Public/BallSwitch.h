@@ -12,6 +12,7 @@ class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UProceduralMeshComponent;
+class USoundBase;
 
 // 押し方の種類
 UENUM(BlueprintType)
@@ -122,6 +123,21 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Switch|Color")
 	FLinearColor ColorActive = FLinearColor::Green;
 
+	// [Claude 12/6] このスイッチが押された瞬間に、スイッチの位置で鳴らす音（空なら鳴らさない）。
+	// グループの全員が押されたかではなく、このスイッチ自身が押された変化で鳴る
+	UPROPERTY(EditAnywhere, Category="Switch|Sound")
+	TObjectPtr<USoundBase> OnSound;
+
+	UPROPERTY(EditAnywhere, Category="Switch|Sound", meta=(ClampMin="0.0"))
+	float OnSoundVolume = 1.f;
+
+	// [Claude 12/6] このスイッチが戻った（押されていない状態になった）瞬間に鳴らす音（空なら鳴らさない）
+	UPROPERTY(EditAnywhere, Category="Switch|Sound")
+	TObjectPtr<USoundBase> OffSound;
+
+	UPROPERTY(EditAnywhere, Category="Switch|Sound", meta=(ClampMin="0.0"))
+	float OffSoundVolume = 1.f;
+
 	// ===== 見た目（当たり判定は変わらない。Hit のときだけ、板の当たり判定も板と一緒に上がる） =====
 
 	// 台座の高さ (cm)（床から縁の上面まで）。0 なら台座なし（今までどおり床に置く）
@@ -224,6 +240,9 @@ private:
 	void ApplyGroupState(bool bGroupAllPressed);
 
 	void UpdateColor();
+
+	// [Claude 12/6] 押された・戻った音を鳴らす
+	void PlayPressedSound(bool bNowPressed);
 
 	// 板の高さ・土台の形・金具の位置と色を、パラメータから作り直す
 	void BuildLook();

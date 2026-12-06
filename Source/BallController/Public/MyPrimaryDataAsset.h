@@ -8,6 +8,8 @@
 #include "Curves/CurveFloat.h" // FRuntimeFloatCurve (DataAsset内で編集できるカーブ)
 #include "MyPrimaryDataAsset.generated.h"
 
+class USoundBase; // [Claude 12/6]
+
 /** カーソルがReticleの中心点にある時に、どちらのDampingで鉄球を減速させるか */
 UENUM(BlueprintType)
 enum class ESteelBallDampType : uint8
@@ -240,6 +242,33 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce|Lightning", meta=(UIMin=1, ClampMin=1, UIMax=5, ClampMax=5))
 	int32 MFLightningStrands = 2;
 
+	// ----- 効果音 [Claude 12/6]（空なら鳴らさない） -----
+
+	// キーを押して MF が発動した瞬間に1回鳴らす音
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce|Sound")
+	TObjectPtr<USoundBase> MFStartSound;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce|Sound", meta=(ClampMin=0))
+	float MFStartSoundVolume = 1.f;
+
+	// 発動している間、鉄球に付けて鳴らし続ける音（ループする音を入れる）。キーを離すとフェードアウトして止まる
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce|Sound")
+	TObjectPtr<USoundBase> MFLoopSound;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce|Sound", meta=(ClampMin=0))
+	float MFLoopSoundVolume = 1.f;
+
+	// キーを離してから、発動中の音が消えるまでの秒数
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce|Sound", meta=(ClampMin=0, Units="s"))
+	float MFLoopFadeOutTime = 0.2f;
+
+	// キーを離して MF が終わった瞬間に1回鳴らす音
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce|Sound")
+	TObjectPtr<USoundBase> MFEndSound;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|MagneticForce|Sound", meta=(ClampMin=0))
+	float MFEndSoundVolume = 1.f;
+
 	// ===== Ability|SpeedBooster : スピードブースター [Claude] =====
 	// SpeedBoosterComponent（鉄球の BP に付ける）が毎フレーム読む。プレイ中に書き換えてもすぐ反映される
 
@@ -270,6 +299,27 @@ public:
 	// 突進とみなすのに必要な、鉄球の速さ (cm/s)。0 なら見ない。方向転換で遅くなったときに壊さないための最低速度としても使う
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster", meta=(UIMin=0, ClampMin=0, UIMax=5000, ForceUnits="cm/s"))
 	float SBRamSpeed = 300.f;
+
+	// ----- 効果音 [Claude 12/6]（空なら鳴らさない） -----
+
+	// キーを押してチャージが始まった瞬間から鳴らす音（鉄球に付けて鳴らす。ループする音でもよい）。
+	// 突進が始まるか、キーを離すと止まる
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|Sound")
+	TObjectPtr<USoundBase> SBChargeSound;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|Sound", meta=(ClampMin=0))
+	float SBChargeSoundVolume = 1.f;
+
+	// チャージ中の音を止めるときにフェードアウトする秒数
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|Sound", meta=(ClampMin=0, Units="s"))
+	float SBChargeFadeOutTime = 0.1f;
+
+	// 突進（ソニックブーム）が始まった瞬間に1回鳴らす音
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|Sound")
+	TObjectPtr<USoundBase> SBBoomSound;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Ability|SpeedBooster|Sound", meta=(ClampMin=0))
+	float SBBoomSoundVolume = 1.f;
 
 	// ===== Ability|SpeedBooster|FX : SB のエフェクト（チャージ・ソニックブーム・風） [Claude] =====
 	// SpeedBoosterFXComponent（鉄球の BP に付ける）が毎フレーム読む。プレイ中に書き換えてもすぐ反映される

@@ -11,6 +11,9 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Components/PrimitiveComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "Components/AudioComponent.h" // [Claude 12/6]
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 
 namespace
 {
@@ -47,6 +50,11 @@ void USpeedBoosterComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		Ball->ClearSpeedCapMultiplier(SpeedBoosterCapSource);
 	}
+	if (ChargeAudio) // [Claude 12/6]
+	{
+		ChargeAudio->Stop();
+		ChargeAudio = nullptr;
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -54,6 +62,24 @@ void USpeedBoosterComponent::OnAbilityStarted()
 {
 	// 倍率は TickComponent で毎フレームかけ直す（プレイ中に DataAsset を変えても反映するため）
 	ActiveTime = 0.f;
+
+	// [Claude 12/6] チャージの音（突進が始まるか、離すと止まる）
+	StopChargeSound();
+	if (TuningData && TuningData->SBChargeSound && GetOwner())
+	{
+		ChargeAudio = UGameplayStatics::SpawnSoundAttached(TuningData->SBChargeSound, GetOwner()->GetRootComponent(), NAME_None,
+			FVector::ZeroVector, EAttachLocation::KeepRelativeOffset, /*bStopWhenAttachedToDestroyed=*/true, TuningData->SBChargeSoundVolume);
+	}
+}
+
+// [Claude 12/6]
+void USpeedBoosterComponent::StopChargeSound()
+{
+	if (ChargeAudio)
+	{
+		ChargeAudio->FadeOut(TuningData ? TuningData->SBChargeFadeOutTime : 0.1f, 0.f);
+		ChargeAudio = nullptr;
+	}
 }
 
 bool USpeedBoosterComponent::CanBreakWall() const
@@ -93,6 +119,15 @@ void USpeedBoosterComponent::SetRamming(bool bNewRamming)
 	if (bIsRamming == bNewRamming) return;
 	bIsRamming = bNewRamming;
 	ApplyRamCollision();
+	// [Claude 12/6] 突進が始まったら、チャージの音を止めてソニックブームの音を鳴らす
+	if (bIsRamming)
+	{
+		StopChargeSound();
+		if (TuningData && TuningData->SBBoomSound && GetOwner())
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, TuningData->SBBoomSound, GetOwner()->GetActorLocation(), TuningData->SBBoomSoundVolume);
+		}
+	}
 	OnRammingChanged.Broadcast(bIsRamming);
 }
 
@@ -116,6 +151,7 @@ void USpeedBoosterComponent::OnAbilityCompleted()
 	}
 	ActiveTime = 0.f;
 	SetRamming(false);
+	StopChargeSound(); // [Claude 12/6]
 }
 
 void USpeedBoosterComponent::ResetActiveTime()

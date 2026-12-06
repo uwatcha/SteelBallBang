@@ -14,6 +14,7 @@
 
 class UMyPrimaryDataAsset;
 class ASteelBallPawn;
+class UAudioComponent; // [Claude 12/6]
 
 // 突進中になった（true）・突進が終わった（false）ときのイベント
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnRammingChanged, bool, bIsRamming);
@@ -77,6 +78,12 @@ private:
 	float ActiveTime = 0.f;
 	bool bIsRamming = false;
 	FVector VelocityBeforePhysics = FVector::ZeroVector;
+
+	// [Claude 12/6] チャージ中の音（DataAsset の SBChargeSound があるときだけ作る）
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> ChargeAudio;
+	// チャージ中の音をフェードアウトして止める
+	void StopChargeSound();
 	void SetRamming(bool bNewRamming);
 	// 突進中かに合わせて、鉄球の Breakable（レンガの壁）への反応を Overlap / Block に切り替える
 	void ApplyRamCollision();

@@ -18,6 +18,7 @@
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Sound/SoundBase.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -672,6 +673,9 @@ void ABallCollapseRoom::Tick(float DeltaSeconds)
 	const float WarningFront = CollapseFront + WarningDistance;
 
 	bool bChanged = false;
+	// [Claude 12/6] このフレームに落ち始めたタイルの位置の合計と数（音を1回だけ鳴らすため）
+	FVector FallStartSum = FVector::ZeroVector;
+	int32 FallStartCount = 0;
 	for (int32 i = 0; i < TileStates.Num(); ++i)
 	{
 		FTileRuntime& Tile = TileStates[i];
@@ -721,6 +725,8 @@ void ABallCollapseRoom::Tick(float DeltaSeconds)
 				SwitchToFallingLook(i);
 				Tile.State = ETileState::Falling;
 				Tile.Timer = 0.f;
+				FallStartSum += TileCenters[i]; // [Claude 12/6]
+				++FallStartCount;
 			}
 			bChanged = true;
 			break;
@@ -761,6 +767,13 @@ void ABallCollapseRoom::Tick(float DeltaSeconds)
 		case ETileState::Gone:
 			break;
 		}
+	}
+
+	// [Claude 12/6] 落ち始めたタイルがあれば、その真ん中で崩れる音を1回鳴らす
+	if (FallStartCount > 0 && CollapseSound)
+	{
+		const FVector Location = GetActorTransform().TransformPosition(FallStartSum / FallStartCount);
+		UGameplayStatics::PlaySoundAtLocation(this, CollapseSound, Location, CollapseSoundVolume);
 	}
 
 	if (bChanged)
