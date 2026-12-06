@@ -33,6 +33,64 @@ enum class ERailEnd : uint8
 	End UMETA(DisplayName="終点"),
 };
 
+// [12/6] レールの形を部品の並びで作るときの、部品の種類
+UENUM()
+enum class ERailPathSegmentType : uint8
+{
+	Straight UMETA(DisplayName="直線"),
+	Turn UMETA(DisplayName="カーブ"),
+};
+
+// [12/6] カーブの曲がる向き（進む向きから見て）
+UENUM()
+enum class ERailTurnDirection : uint8
+{
+	Left UMETA(DisplayName="左"),
+	Right UMETA(DisplayName="右"),
+	Up UMETA(DisplayName="上（宙返り）"),
+	Down UMETA(DisplayName="下"),
+};
+
+// [12/6] レールの形の部品1つ。前の部品の終わりの位置・向きから続けて作る。
+// 使わない項目は灰色になるだけで隠さない（配列の中の構造体で EditConditionHides を使うと、Type を変えたあと詳細パネルが落ちることがあったため）
+USTRUCT(BlueprintType)
+struct FRailPathSegment
+{
+	GENERATED_BODY()
+
+	// 直線かカーブか
+	UPROPERTY(EditAnywhere, Category="Path")
+	ERailPathSegmentType Type = ERailPathSegmentType::Straight;
+
+	// 直線の長さ (cm)
+	UPROPERTY(EditAnywhere, Category="Path", meta=(ClampMin="1.0", EditCondition="Type==ERailPathSegmentType::Straight"))
+	float Length = 1000.f;
+
+	// 曲がる向き。左・右は水平のカーブ、上は宙返りの向き（上へ反る）、下は下へ曲がる
+	UPROPERTY(EditAnywhere, Category="Path", meta=(EditCondition="Type==ERailPathSegmentType::Turn"))
+	ERailTurnDirection Direction = ERailTurnDirection::Right;
+
+	// 曲がる角度（度）。90 = 直角、180 = U ターン、360 = 1回転、720 = 2回転
+	UPROPERTY(EditAnywhere, Category="Path", meta=(ClampMin="1.0", ClampMax="1440.0", EditCondition="Type==ERailPathSegmentType::Turn"))
+	float Angle = 90.f;
+
+	// カーブの半径 (cm)。レールの中心線の半径
+	UPROPERTY(EditAnywhere, Category="Path", meta=(ClampMin="1.0", EditCondition="Type==ERailPathSegmentType::Turn"))
+	float Radius = 1000.f;
+
+	// 360 度回るごとに、回る軸の向きへずらす長さ (cm)。左・右なら上下（+ が上。らせん階段のように上る）、
+	// 上・下なら左右（+ が右。宙返りの入口と出口が重ならないように横へずらす）。ずれはカーブの初めと終わりでなめらかに 0 になる
+	UPROPERTY(EditAnywhere, Category="Path", meta=(EditCondition="Type==ERailPathSegmentType::Turn"))
+	float Pitch = 0.f;
+
+	// [12/6] 傾斜（度）。進む向きを上下に傾ける角度で、+ が上り、- が下り（宙返り・下のカーブをしていなければ、水平からの角度）。
+	// 直線: この角度の坂になる（Length は坂に沿った長さ）。左・右のカーブ: この角度で一定に上る・下るらせんになる。
+	// 上・下のカーブ: カーブ全体をこの角度だけ起こす（坂の途中の宙返り）。
+	// 前後の部品と同じ値なら、つなぎ目で折れない。Segments に部品を足すと、一つ前の部品の値が入る
+	UPROPERTY(EditAnywhere, Category="Path", meta=(ClampMin="-80.0", ClampMax="80.0", UIMin="-80.0", UIMax="80.0"))
+	float Slope = 0.f;
+};
+
 UCLASS(PrioritizeCategories=("Rail"))
 class BALLCONTROLLER_API ABallMagnetRail : public AActor
 {
@@ -42,6 +100,10 @@ public:
 	ABallMagnetRail();
 
 	virtual void OnConstruction(const FTransform& Transform) override;
+#if WITH_EDITOR
+	// [12/6] Segments に部品を足したとき、一つ前の部品の Slope を引き継ぐ
+	virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
+#endif
 	virtual void Tick(float DeltaTime) override;
 
 	// 球が今このレールに MF で吸い付いているか
@@ -241,6 +303,21 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Rail|Lightning", meta=(ClampMin="0.0"))
 	float ClingLightningBoost = 1.5f;
 
+	// ===== 形を部品で作る =====
+
+	// [12/6] オン: Segments の並びからスプラインの点を作り直す（スプラインの点を手で動かしても上書きされる）。
+	// オフに戻すと、最後に作った形のまま手で編集できる
+	UPROPERTY(EditAnywhere, Category="Rail|Path")
+	bool bUsePathSegments = false;
+
+	// レールの形の部品の並び。アクターの原点から +X の向きに始まり、前の部品の終わりから続く
+	UPROPERTY(EditAnywhere, Category="Rail|Path", meta=(EditCondition="bUsePathSegments"))
+	TArray<FRailPathSegment> Segments;
+
+	// カーブに置く点の間の最大の角度（度）。小さいほど点が増える（45 でもほぼ正確な円になる）
+	UPROPERTY(EditAnywhere, Category="Rail|Path", meta=(ClampMin="5.0", ClampMax="90.0", EditCondition="bUsePathSegments"))
+	float PathMaxStepAngle = 45.f;
+
 	// ===== 生存範囲 =====
 
 	// [12/6] オン（初期値）: レールの周りも生存範囲にする（部屋の外のレールの上でも死なない）
@@ -333,6 +410,8 @@ private:
 	void TakeOverRide(ERailState FromState, float NewDistance, float NewTravelSign, float AlongSpeedInNewFrame, bool bMagnetActive);
 	// [12/6] 端の点を、つないだ相手の端に合わせる（OnConstruction で呼ぶ）
 	void SnapEndsToLinked();
+	// [12/6] Segments からスプラインの点を作る（OnConstruction で呼ぶ）
+	void BuildSplineFromSegments();
 	// [12/6] 相手のレールの End 側の端の位置と、そこからこちらへ続く向き
 	static void GetEndFrame(const ABallMagnetRail* Rail, ERailEnd End, FVector& OutLocation, FVector& OutOutwardDir);
 	// [12/6] LastDistance の前後 Window (cm) の中だけで、球に一番近いレールの位置を探す

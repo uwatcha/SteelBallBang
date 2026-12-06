@@ -59,6 +59,10 @@ ABallMagnetRail::ABallMagnetRail()
 void ABallMagnetRail::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
+	if (bUsePathSegments)
+	{
+		BuildSplineFromSegments();
+	}
 	SnapEndsToLinked();
 	BuildSamples();
 	BuildRailMesh();
@@ -492,6 +496,134 @@ void ABallMagnetRail::GetEndFrame(const ABallMagnetRail* Rail, ERailEnd End, FVe
 		OutOutwardDir = S->GetDirectionAtSplinePoint(Last, ESplineCoordinateSpace::World);
 	}
 }
+
+// [12/6] 部品の並びから、スプラインの点と接線を作る（亀の絵のように、位置と向きを持って進む）。
+// カーブは点の間の角度 d ごとに点を置き、接線の長さを 4·R·tan(d/4) にする（3次曲線でほぼ正確な円弧になる）。
+void ABallMagnetRail::BuildSplineFromSegments()
+{
+	if (Spline == nullptr || Segments.Num() == 0) return;
+
+	struct FRailPathPoint
+	{
+		FVector Position;
+		FVector Arrive;
+		FVector Leave;
+	};
+	TArray<FRailPathPoint> Points;
+	FVector Position = FVector::ZeroVector;
+	FVector Forward = FVector::ForwardVector;
+	FVector Up = FVector::UpVector;
+	FVector Right = FVector::RightVector;
+	Points.Add({ Position, FVector::ZeroVector, FVector::ZeroVector });
+
+	// 前の点から次の点へ、出る接線と入る接線を決めて点を足す
+	auto AddPoint = [&Points](const FVector& NewPosition, const FVector& LeaveOfPrev, const FVector& ArriveOfNew)
+	{
+		Points.Last().Leave = LeaveOfPrev;
+		Points.Add({ NewPosition, ArriveOfNew, ArriveOfNew });
+	};
+
+	const float RideHeight = RailRadius + GetPipeBallRadius();
+	for (const FRailPathSegment& Segment : Segments)
+	{
+		if (Segment.Type == ERailPathSegmentType::Straight)
+		{
+			// [12/6] 傾斜: 進む向きを Up の側へ Slope 度起こす
+			const float SlopeRad = FMath::DegreesToRadians(FMath::Clamp(Segment.Slope, -80.f, 80.f));
+			const FVector Step = (Forward * FMath::Cos(SlopeRad) + Up * FMath::Sin(SlopeRad)) * FMath::Max(1.f, Segment.Length);
+			Position += Step;
+			AddPoint(Position, Step, Step);
+			continue;
+		}
+
+		const float Radius = FMath::Max(1.f, Segment.Radius);
+		const float TotalAngle = FMath::DegreesToRadians(FMath::Clamp(Segment.Angle, 1.f, 1440.f));
+		FVector RotAxis, CenterDir, OffsetAxis;
+		switch (Segment.Direction)
+		{
+		case ERailTurnDirection::Left:  RotAxis = -Up;    CenterDir = -Right; OffsetAxis = Up;    break;
+		case ERailTurnDirection::Right: RotAxis = Up;     CenterDir = Right;  OffsetAxis = Up;    break;
+		case ERailTurnDirection::Up:    RotAxis = -Right; CenterDir = Up;     OffsetAxis = Right; break;
+		default:                        RotAxis = Right;  CenterDir = -Up;    OffsetAxis = Right; break;
+		}
+		if (Segment.Direction == ERailTurnDirection::Up && Radius < RideHeight * 2.f)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("%s: 宙返りの半径 %.0f が小さすぎます（球が乗る高さ %.0f の2倍以上にしてください）"), *GetName(), Radius, RideHeight);
+		}
+
+		const int32 Steps = FMath::Clamp(FMath::CeilToInt(FMath::RadiansToDegrees(TotalAngle) / FMath::Max(5.f, PathMaxStepAngle)), 1, 300);
+		const float StepAngle = TotalAngle / Steps;
+		const float ArcTangentLength = 4.f * Radius * FMath::Tan(StepAngle / 4.f);
+		const float TotalOffset = Segment.Pitch * FMath::RadiansToDegrees(TotalAngle) / 360.f;
+		const FVector Start = Position;
+		const FVector Center = Start + CenterDir * Radius;
+
+		// [12/6] 傾斜。左・右: 弧の長さ × tan(傾斜) だけ一定の割合で上る（入口・出口も同じ傾き）。
+		// 上・下: カーブ全体を始点のまわりに傾斜の角度だけ起こす（入口・出口の向きが、同じ傾斜の直線とそろう）
+		const float SlopeRad = FMath::DegreesToRadians(FMath::Clamp(Segment.Slope, -80.f, 80.f));
+		const bool bHorizontalTurn = (Segment.Direction == ERailTurnDirection::Left || Segment.Direction == ERailTurnDirection::Right);
+		const float TotalRise = bHorizontalTurn ? Radius * TotalAngle * FMath::Tan(SlopeRad) : 0.f;
+		const FQuat SlopeRotation = bHorizontalTurn ? FQuat::Identity : FQuat(-Right, SlopeRad);
+
+		// t (0〜1) での位置と、点1区間あたりの接線（ずれは 3t²−2t³ でなめらかに増える。傾斜の上りは一定）
+		auto TangentAt = [&](float T, const FQuat& Rotation)
+		{
+			const float OffsetSlope = 6.f * T * (1.f - T);
+			return SlopeRotation.RotateVector(Rotation.RotateVector(Forward) * ArcTangentLength)
+				+ OffsetAxis * (TotalOffset * OffsetSlope / Steps) + Up * (TotalRise / Steps);
+		};
+		FQuat Rotation = FQuat::Identity;
+		for (int32 K = 1; K <= Steps; ++K)
+		{
+			const float T0 = float(K - 1) / Steps;
+			const float T1 = float(K) / Steps;
+			const FQuat PrevRotation = Rotation;
+			Rotation = FQuat(RotAxis, StepAngle * K);
+			const float Smooth = T1 * T1 * (3.f - 2.f * T1);
+			const FVector ArcPosition = Center + Rotation.RotateVector(Start - Center);
+			const FVector NewPosition = Start + SlopeRotation.RotateVector(ArcPosition - Start)
+				+ OffsetAxis * (TotalOffset * Smooth) + Up * (TotalRise * T1);
+			AddPoint(NewPosition, TangentAt(T0, PrevRotation), TangentAt(T1, Rotation));
+		}
+		Position = Points.Last().Position;
+		Forward = Rotation.RotateVector(Forward);
+		Up = Rotation.RotateVector(Up);
+		Right = Rotation.RotateVector(Right);
+	}
+	Points[0].Arrive = Points[0].Leave;
+
+	Spline->SetClosedLoop(false, false);
+	Spline->ClearSplinePoints(false);
+	for (int32 I = 0; I < Points.Num(); ++I)
+	{
+		Spline->AddSplinePoint(Points[I].Position, ESplineCoordinateSpace::Local, false);
+		Spline->SetSplinePointType(I, ESplinePointType::CurveCustomTangent, false);
+		Spline->SetTangentsAtSplinePoint(I, Points[I].Arrive, Points[I].Leave, ESplineCoordinateSpace::Local, false);
+	}
+	Spline->UpdateSpline();
+#if WITH_EDITORONLY_DATA
+	// 作り直しのたびに、エディタが前の点で上書きしないように。オフに戻したときも、この形が残る
+	Spline->bSplineHasBeenEdited = true;
+#endif
+}
+
+#if WITH_EDITOR
+// [12/6] Segments に部品を足したとき（＋ボタン・挿入）だけ、一つ前の部品の Slope を新しい部品に入れる。
+// ほかの部品の値や、すでにある値は書き換えない（複製は元の値がそのまま写るので何もしない）
+void ABallMagnetRail::PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent)
+{
+	if (PropertyChangedEvent.ChangeType == EPropertyChangeType::ArrayAdd
+		&& PropertyChangedEvent.GetMemberPropertyName() == GET_MEMBER_NAME_CHECKED(ABallMagnetRail, Segments))
+	{
+		const int32 Index = PropertyChangedEvent.GetArrayIndex(GET_MEMBER_NAME_CHECKED(ABallMagnetRail, Segments).ToString());
+		if (Segments.IsValidIndex(Index) && Index > 0)
+		{
+			Segments[Index].Slope = Segments[Index - 1].Slope;
+		}
+	}
+	Super::PostEditChangeProperty(PropertyChangedEvent);
+}
+#endif
 
 // [12/6] 端の点を、つないだ相手の端の位置に合わせ、相手から続く向きにそろえる
 void ABallMagnetRail::SnapEndsToLinked()
