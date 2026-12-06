@@ -254,3 +254,11 @@ def build(variant,shift=0.0,tag=None):
 JIT=0.75; EFF=1
 BURST_DX=-(int(18*0.7)+2)   # ball outline width (14px)
 c=build("4_taper_fade",0.25,"final")
+
+# 文字（STEEL BALL BANG !!）の中心がロゴ画像の中心に来るように、左に透明な余白を足す（12/6）。
+# 文字は x=24〜1275、画像の幅は 1632 なので、2*(1632/2 - (24+1275)/2) = 333px
+LEFT_PAD = 294   # 333（文字が中央）から 39px 減らした = 画面で約30px 左にずらす（12/6 ユーザー指示）
+_img = Image.open(OUT + "T_TitleLogo.png").convert("RGBA")
+_out = Image.new("RGBA", (_img.width + LEFT_PAD, _img.height), (0, 0, 0, 0))
+_out.alpha_composite(_img, (LEFT_PAD, 0))
+_out.save(OUT + "T_TitleLogo.png")
