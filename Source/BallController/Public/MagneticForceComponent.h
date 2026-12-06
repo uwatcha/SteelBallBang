@@ -36,11 +36,11 @@ public:
 	UFUNCTION(BlueprintPure, Category="MagneticForce")
 	int32 GetHeldCount() const { return Held.Num(); }
 
-protected:
 	// 折れ線を、カメラの方を向いた帯にして頂点と三角形に足す（[Claude 12/6] 金属レール BallMagnetRail も使うので public に移した）
 	static void AppendRibbon(const TArray<FVector>& Points, bool bClosed, const FVector& CameraLocation, float Width,
 		TArray<FVector>& OutVertices, TArray<int32>& OutTriangles);
 
+protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
