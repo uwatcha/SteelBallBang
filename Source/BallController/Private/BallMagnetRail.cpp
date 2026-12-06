@@ -761,6 +761,8 @@ void ABallMagnetRail::UpdateCling(float DeltaTime)
 	const float DistanceFromRail = FromCenter.Size();
 	// レールの中心から見て、球が「吸い付く側」の円すいの中にいるか
 	const bool bInBoardCone = FVector::DotProduct(FromCenter.GetSafeNormal(), Normal) >= FMath::Cos(FMath::DegreesToRadians(RideBoardAngle));
+	// [12/6] 乗る面が上を向いているか（MF なしで寄せてよい所か）。宙返りの横・てっぺんでは false
+	const bool bFloorFacesUp = Normal.Z >= FMath::Cos(FMath::DegreesToRadians(RideBoardMaxFloorAngle));
 
 	// ===== 状態を決める =====
 	const ERailState Prev = State;
@@ -781,13 +783,13 @@ void ABallMagnetRail::UpdateCling(float DeltaTime)
 		{
 			// 接地していても、レールに触れている（レールの上で接地している）なら乗せる
 			const bool bTouchingRail = DistanceFromRail <= FloorHeight + RideArriveDistance * 2.f;
-			const bool bCanBoard = bAutoRide && DistanceFromRail <= RideCaptureRadius && bInBoardCone
+			const bool bCanBoard = bAutoRide && DistanceFromRail <= RideCaptureRadius && bInBoardCone && bFloorFacesUp
 				&& (!bBoardOnlyInAir || bTouchingRail || !Ball->IsGrounded());
 			if (bCanBoard) State = ERailState::Assist;
 		}
 		else if (State == ERailState::Assist)
 		{
-			if (!bAutoRide || Gap > RideCaptureRadius * 1.5f) State = ERailState::None;
+			if (!bAutoRide || Gap > RideCaptureRadius * 1.5f || !bFloorFacesUp) State = ERailState::None;
 			else if (Gap < RideArriveDistance) State = ERailState::Riding;
 		}
 		else if (State == ERailState::Riding)

@@ -212,6 +212,12 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Rail|Ride", meta=(ClampMin="0.0", ClampMax="180.0", EditCondition="bAutoRide"))
 	float RideBoardAngle = 75.f;
 
+	// [12/6] MF なしで乗せる（寄せる）のは、乗る面（吸い付く側）の向きが真上からこの角度 (度) 以内の所だけ。
+	// 宙返りの横やてっぺん（面が横や下を向く所）では寄せないので、遅くて離れた球は吸い戻されずに落ちる。
+	// 乗っている途中の球は、この角度を超えても速さがあれば乗り続ける
+	UPROPERTY(EditAnywhere, Category="Rail|Ride", meta=(ClampMin="0.0", ClampMax="180.0", EditCondition="bAutoRide"))
+	float RideBoardMaxFloorAngle = 45.f;
+
 	// オン（初期値）: 球が空中にいるときだけ乗せる（レールの横の床を転がっている球を吸い上げないように）。
 	// ただし、管に触れている（管の上で接地している）球は、接地していても乗せる
 	UPROPERTY(EditAnywhere, Category="Rail|Ride", meta=(EditCondition="bAutoRide"))
