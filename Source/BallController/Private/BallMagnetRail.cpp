@@ -391,7 +391,19 @@ void ABallMagnetRail::DrawSafeZoneInEditor() const
 	{
 		FVector From, To;
 		GetSafeZoneExtension(End, From, To);
-		if (From == To) continue;
+		if (From == To)
+		{
+			// [12/6] 長さを入れたのに伸びていないときは、つないでいるためだと分かるように文字を出す
+			const bool bIsEnd = (End == ERailEnd::End);
+			const ABallMagnetRail* Linked = bIsEnd ? NextRail.Get() : PrevRail.Get();
+			if (Linked && (bIsEnd ? SafeZoneEndExtension : SafeZoneStartExtension) > 0.f)
+			{
+				DrawDebugString(World, From + FVector(0.f, 0.f, SafeZoneRadius),
+					FString::Printf(TEXT("%s に %s がつながっているので、生存範囲を伸ばしません"), bIsEnd ? TEXT("終点") : TEXT("始点"), *Linked->GetActorLabel()),
+					nullptr, FColor::Yellow, 0.f, true, 1.4f);
+			}
+			continue;
+		}
 		const FVector Dir = (To - From).GetSafeNormal();
 		FVector Y, Z;
 		Dir.FindBestAxisVectors(Y, Z);
