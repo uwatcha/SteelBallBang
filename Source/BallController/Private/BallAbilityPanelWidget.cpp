@@ -127,7 +127,11 @@ UWidget* UBallAbilityPanelWidget::BuildDetailPage()
 
 	UTextBlock* BodyText = MakeText(TEXT("BodyText"), Data.Description, Data.BodyFont, Data.TextColor);
 	BodyText->SetAutoWrapText(true);
-	if (UHorizontalBoxSlot* S = Row->AddChildToHorizontalBox(BodyText))
+	// 折り返し幅が確定する前の1フレームで縦に伸びないよう、最低幅を持たせる（Claude追記）
+	USizeBox* BodyBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("BodyBox"));
+	BodyBox->SetMinDesiredWidth(400.f);
+	BodyBox->SetContent(BodyText);
+	if (UHorizontalBoxSlot* S = Row->AddChildToHorizontalBox(BodyBox))
 	{
 		S->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		S->SetVerticalAlignment(VAlign_Center);
@@ -144,7 +148,7 @@ UWidget* UBallAbilityPanelWidget::BuildDetailPage()
 		if (UHorizontalBoxSlot* S = Row->AddChildToHorizontalBox(VideoBox))
 		{
 			S->SetSize(FSlateChildSize(ESlateSizeRule::Automatic));
-			S->SetVerticalAlignment(VAlign_Center);
+			S->SetVerticalAlignment(VAlign_Top);
 		}
 	}
 
@@ -212,6 +216,7 @@ void UBallAbilityPanelWidget::ShowDetailPage()
 	Pages->SetActiveWidgetIndex(1);
 	// 埋め込むときは、親（ポーズ画面のページの枠）いっぱいに広げる
 	ApplyPageSize(bEmbedded ? FVector2D::ZeroVector : Data.PanelSize);
+	ForceLayoutPrepass();
 	StartVideo();
 }
 
