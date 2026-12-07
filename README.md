@@ -89,7 +89,8 @@
 | `Public/BallGoal.h` / `Private/BallGoal.cpp` / `Public/BallCreditsWidget.h` / `Private/BallCreditsWidget.cpp` | Claude | ファイル全体（ゴールの穴とクリア演出。鉄球が Goal Area に入ると、カメラを切り替え、砲身がせり上がって鉄球を打ち上げ、花火、タイトルロゴ＋スタッフロール、暗転して Title Level へ。スレッド『クリア演出を作る』12/6。クリア時に空を夜にする処理 Night を追加 12/7。砲身は真上でせり上がり→ガチャンと震え→傾く→震える→発射の流れに変更 [Claude 12/7]。ロゴの位置ずれ Logo Position Offset を追加 [Claude 12/6]。クリア開始時にレティクルとカーソルを消す [Claude 12/7]。最初の一発だけの花火 First Firework System を追加 [Claude 12/7]） |
 | `Config/DefaultGameUserSettings.ini` | Claude | ファイル全体（パッケージ版を起動時にボーダーレス全画面（WindowedFullscreen、デスクトップ解像度）で開く既定値。`Version` はエンジンの `UE_GAMEUSERSETTINGS_VERSION`（5.7 では 5）に合わせる。スレッド『強制で全画面表示にする』12/6） |
 | `Build/Mac/Resources/Info.Template.plist`（.gitignore で Build/ ごと対象外） | UE Template | `NSHighResolutionCapable` を `false` → `true` に変更（パッケージ版がRetinaの半分の解像度で描かれ、カーソルなどがぼやける問題。plist は1行目に XML 宣言が必要なので、印のコメントは2行目。スレッド『ビルド版でカーソルの解像度が下がる原因を調べる』12/6） |
-| `BallController.h` / `BallController.cpp` / `*.Target.cs` | UE Template | なし |
+| `BallController.h` / `*.Target.cs` | UE Template | なし |
+| `BallController.cpp` | UE Template + Claude | ゲームモジュールのクラス `FBallControllerModule`（終了処理の最初に呼ばれる `FCoreDelegates::OnPreExit` で、OS のカーソルの形を元に戻して表示する。閉じるボタン・Cmd+Q でも呼ばれる。スレッド『ゲーム終了時の後始末を点検して直す』12/6） |
 | `BallController.Build.cs` | UE Template | 依存モジュールの `ProceduralMeshComponent`（坂の部屋の斜めの壁用）と `GeometryCore`・`GeometryFramework`・`GeometryScriptingCore`（床の穴用）を追加（スレッド『部屋Dの坂の部屋を作る』11/25。`.uproject` の `GeometryScripting` プラグインの有効化も Claude）。`EnhancedInput`・`UMG` は自分で追加。`Slate`・`SlateCore` を追加（カーソルを描くため。スレッド『マウスカーソルの実装』12/4）。`MediaAssets` を追加（能力説明パネルの動画。スレッド『能力説明パネルの作成』12/4）。Niagara（12/6 クリア演出、スレッド『クリア演出を作る』） |
 
 次の変更は機械的な一括置換で、作者は変えていません（Claude が実行）。
