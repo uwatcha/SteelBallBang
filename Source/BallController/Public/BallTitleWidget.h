@@ -92,11 +92,15 @@ public:
 	// GAME START が押されたときの通知（BallTitleGameMode がレベルを開く）
 	FOnBallTitleStart OnStart;
 
+	// 背景を残して、ロゴ・ボタン・案内を Duration 秒かけて透明にする
+	void FadeOutContent(float Duration) { FadeDuration = Duration; FadeElapsed = 0.f; }
+
 	// キー操作用に、最初にフォーカスを当てるボタン
 	UButton* GetStartButton() const { return StartButton; }
 
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 private:
 	UPROPERTY(Transient)
@@ -106,6 +110,10 @@ private:
 	TObjectPtr<UButton> StartButton;
 
 	bool bStarted = false;
+
+	// FadeOutContent の進み具合（FadeDuration が 0 の間は何もしない）
+	float FadeDuration = 0.f;
+	float FadeElapsed = 0.f;
 
 	void BuildLayout();
 

@@ -508,6 +508,10 @@ public:
 	// カーソルがReticleの中心点にある時に使うDampingの種類
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="SteelBall|Physics")
 	ESteelBallDampType DampType = ESteelBallDampType::Angular;
+
+	// [Claude] Damp中だけ球に差し替えるフィジカルマテリアル（Frictionを高く、Friction Combine Mode を Max 推奨）。空なら差し替えない
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="SteelBall|Physics")
+	TObjectPtr<class UPhysicalMaterial> DampPhysMaterial = nullptr;
 	
 	// [Claude] 鉄球にかかる重力加速度 (cm/s²)。マイナスが下向き。UE の標準は -980
 	// 鉄球だけに効く (鉄箱などほかの物は、ワールドの重力のまま)

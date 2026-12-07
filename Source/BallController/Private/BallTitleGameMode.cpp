@@ -5,6 +5,7 @@
 
 #include "Components/Button.h"
 #include "Engine/World.h"
+#include "TimerManager.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "BallLog.h"
@@ -50,7 +51,19 @@ void ABallTitleGameMode::StartGame()
 		SB_LOG(LogTemp, Warning, TEXT("GameLevel が設定されていません"));
 		return;
 	}
+	if (bStarting) return; // 連打対策
+	bStarting = true;
 
+	// ロゴやボタンだけを消して、背景（黒）だけを残してから切り替える。黒は本編側の開始時に晴らす
+	if (TitleWidget && FadeTime > 0.f)
+	{
+		TitleWidget->FadeOutContent(FadeTime);
+	}
+	GetWorldTimerManager().SetTimer(OpenLevelTimer, this, &ABallTitleGameMode::OpenGameLevel, FMath::Max(FadeTime, 0.01f), false);
+}
+
+void ABallTitleGameMode::OpenGameLevel()
+{
 	// 次のレベルではゲーム用のコントローラーが入力モードを決めるので、ここでは戻しておくだけ
 	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
 	{

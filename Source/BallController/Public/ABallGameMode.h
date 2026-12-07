@@ -77,6 +77,21 @@ protected:
 	float CheckpointSoundVolume = 1.f;
 
 protected:
+	// [Claude 12/7] ゲーム開始時のフェードイン（鉄球が落ちている間に、黒い画面がだんだん晴れる）
+	virtual void BeginPlay() override;
+
+	// [Claude 12/7] フェードインにかける時間（秒）。0 ならフェードしない
+	UPROPERTY(EditAnywhere, Category="FadeIn", meta=(ClampMin="0.0", Units="s"))
+	float FadeInTime = 2.f;
+
+	// [Claude 12/7] 晴れ始めるまで、真っ暗のまま待つ時間（秒）
+	UPROPERTY(EditAnywhere, Category="FadeIn", meta=(ClampMin="0.0", Units="s"))
+	float FadeInDelay = 0.2f;
+
+	// [Claude 12/7] フェードの色（タイトル画面の背景色に合わせる）
+	UPROPERTY(EditAnywhere, Category="FadeIn")
+	FLinearColor FadeInColor = FLinearColor::Black;
+
 	// [Claude] 最初に出てくる場所を選ぶ。標準ではすべての PlayerStart（チェックポイントも含む）からランダムに選ぶので、
 	// 今のチェックポイントがあればそこを、なければチェックポイントではない普通の PlayerStart を返す
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
@@ -93,6 +108,10 @@ private:
 
 	// [Claude] 鉄球の生存範囲と、果てのない落下死の判定を調べる
 	void CheckBallOutOfBounds();
+
+	// [Claude 12/7] FadeInDelay のあとに、フェードを解き始める
+	void StartFadeIn();
+	FTimerHandle FadeInTimer;
 
 	// [Claude] RequestRespawn のタイマー
 	FTimerHandle RespawnTimer;

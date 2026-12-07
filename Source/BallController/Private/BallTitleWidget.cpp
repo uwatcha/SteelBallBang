@@ -135,6 +135,22 @@ void UBallTitleWidget::BuildLayout()
 	}
 }
 
+void UBallTitleWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+	Super::NativeTick(MyGeometry, InDeltaTime);
+	if (FadeDuration <= 0.f || !WidgetTree) return;
+
+	FadeElapsed += InDeltaTime;
+	// 背景（Border）の中身だけを薄くする
+	if (const UBorder* Background = Cast<UBorder>(WidgetTree->RootWidget))
+	{
+		if (UWidget* Content = Background->GetContent())
+		{
+			Content->SetRenderOpacity(FMath::Clamp(1.f - FadeElapsed / FadeDuration, 0.f, 1.f));
+		}
+	}
+}
+
 void UBallTitleWidget::HandleStartClicked()
 {
 	// 連打で2回レベルを開かないように

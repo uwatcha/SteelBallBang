@@ -13,6 +13,7 @@
 #include "BallSafeZone.h"               // [Claude 12/6]
 #include "GameFramework/DamageType.h"   // [Claude]
 #include "Sound/SoundBase.h"             // [Claude 12/6]
+#include "Camera/PlayerCameraManager.h" // [Claude 12/7]
 
 class ASteelBallPawn;
 
@@ -20,6 +21,37 @@ class ASteelBallPawn;
 ABallGameMode::ABallGameMode()
 {
 	PrimaryActorTick.bCanEverTick = true; // [Claude] 鉄球の生存範囲を調べる
+}
+
+// [Claude 12/7]
+void ABallGameMode::BeginPlay()
+{
+	Super::BeginPlay();
+	if (FadeInTime <= 0.f) return;
+
+	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
+	if (!PC || !PC->PlayerCameraManager) return;
+
+	// まず真っ暗にしてから、少し待って晴らす
+	PC->PlayerCameraManager->SetManualCameraFade(1.f, FadeInColor, false);
+	if (FadeInDelay > 0.f)
+	{
+		GetWorldTimerManager().SetTimer(FadeInTimer, this, &ABallGameMode::StartFadeIn, FadeInDelay, false);
+	}
+	else
+	{
+		StartFadeIn();
+	}
+}
+
+// [Claude 12/7]
+void ABallGameMode::StartFadeIn()
+{
+	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
+	if (PC && PC->PlayerCameraManager)
+	{
+		PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, FadeInTime, FadeInColor, false, false);
+	}
 }
 
 // [User + Claude] 関数と RestartPlayer で復活させる形は User。null チェック・古い鉄球を消す・チェックポイントの分岐・失敗時の表示・通知は Claude

@@ -7,6 +7,7 @@
 #include "CursorController.h"
 #include "MyPrimaryDataAsset.h"
 #include "Components/SphereComponent.h"
+#include "PhysicalMaterials/PhysicalMaterial.h" // [Claude] SwitchDamp の DampPhysMaterial
 #include "Components/StaticMeshComponent.h" // [Claude] ApplyBallSize
 #include "GameFramework/SpringArmComponent.h" // [Claude] ApplyCameraArmLength
 #include "Camera/CameraComponent.h" // [Claude] Die のカメラ
@@ -167,6 +168,7 @@ void ASteelBallPawn::ApplyTuningData()
 	LinearDamping = TuningData->LinearDamping;
 	AngularDamping = TuningData->AngularDamping;
 	DampType = TuningData->DampType;
+	DampPhysMaterial = TuningData->DampPhysMaterial; // [Claude]
 	GroundCheckMargin = TuningData->GroundCheckMargin; // [Claude]
 	MaxGroundAngle = TuningData->MaxGroundAngle; // [Claude]
 	GravityZ = TuningData->GravityZ; // [Claude]
@@ -516,4 +518,9 @@ void ASteelBallPawn::SwitchDamp(bool bIsActive)
 	const bool bUseLinear = (DampType == ESteelBallDampType::Linear);
 	SphereMesh->SetLinearDamping((bIsActive && bUseLinear) ? LinearDamping : INITIAL_LINEAR_DAMPING);
 	SphereMesh->SetAngularDamping((bIsActive && !bUseLinear) ? AngularDamping : INITIAL_ANGULAR_DAMPING);
+	// [Claude] Damp中だけ摩擦の強いフィジカルマテリアルに差し替える（nullptrで元のマテリアルに戻る）
+	if (DampPhysMaterial != nullptr)
+	{
+		SphereMesh->SetPhysMaterialOverride(bIsActive ? DampPhysMaterial.Get() : nullptr);
+	}
 }

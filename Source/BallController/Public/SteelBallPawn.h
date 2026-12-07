@@ -91,6 +91,9 @@ private:
 	// 中心点にある時に使うDampingの種類
 	UPROPERTY(VisibleAnywhere, Category="Parameter|FromTuningData")
 	ESteelBallDampType DampType = ESteelBallDampType::Angular;
+	// [Claude] Damp中だけ球に適用するフィジカルマテリアル（DataAsset の DampPhysMaterial）
+	UPROPERTY(VisibleAnywhere, Category="Parameter|FromTuningData")
+	TObjectPtr<class UPhysicalMaterial> DampPhysMaterial = nullptr;
 	// [Claude] 接地判定で、鉄球の表面と床のすき間がこの距離以内なら接地(cm)。DataAsset の GroundCheckMargin
 	UPROPERTY(VisibleAnywhere, Category="Parameter|FromTuningData")
 	float GroundCheckMargin = 5.f;

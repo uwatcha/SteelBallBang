@@ -25,6 +25,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title")
 	TSoftObjectPtr<UWorld> GameLevel;
 
+	// GAME START を押してから、ロゴやボタンが消えるまでの時間（秒）。背景は残る。0 なら即座にレベルを切り替える。
+	// そのあと背景の黒が晴れる時間は、BP_SteelBallGameMode の「FadeIn」で設定する
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Fade", meta=(ClampMin="0.0", Units="s"))
+	float FadeTime = 0.8f;
+
 	// 使うウィジェットのクラス。ふつうはこのままでよい（UBallTitleWidget を親にした WBP に差し替えることもできる）
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Advanced")
 	TSubclassOf<UBallTitleWidget> WidgetClass;
@@ -37,6 +42,10 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
+	void OpenGameLevel();
+	FTimerHandle OpenLevelTimer;
+	bool bStarting = false;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UBallTitleWidget> TitleWidget;
 };
