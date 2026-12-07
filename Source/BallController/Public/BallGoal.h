@@ -1,6 +1,7 @@
 // Author: Claude（ファイル全体を Claude が実装。README.md「実装者の記録」参照）
 // ゴールの穴とクリア演出。鉄球が Goal Area の箱に入るとクリアになり、次の順に進む。
-//  1. 鉄球を止めて隠し（砲身の中に入った扱い）、演出用のカメラに切り替える（位置は固定、向きは鉄球を追う）
+//  0. 大砲はゲーム開始時から、穴の中で真上を向いて待っている
+//  1. 鉄球が砲口に吸い込まれて隠れ、演出用のカメラに切り替える（位置は固定、向きは鉄球を追う）
 //  2. 穴から砲身が真上を向いたまませり上がり、ガチャンと震えて待ち、Launch Angle まで傾いてまた震え、鉄球を発射する
 //  3. Explode Height まで上がったら鉄球が爆発して花火。そのあたりで花火が上がり続ける
 //  4. タイトルロゴをバン！と出し、そのままスタッフロールとして上へスクロールする（UBallCreditsWidget）
@@ -21,9 +22,12 @@ class ADirectionalLight;
 class ASkyLight;
 class ASteelBallPawn;
 class UBoxComponent;
+class UMaterialInterface;
 class UNiagaraSystem;
+class UProceduralMeshComponent;
 class USoundBase;
 class UStaticMeshComponent;
+class UTextRenderComponent;
 
 UCLASS(PrioritizeCategories=("Goal"))
 class BALLCONTROLLER_API ABallGoal : public AActor
@@ -51,13 +55,110 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Goal")
 	TObjectPtr<UBoxComponent> GoalArea;
 
-	// 砲身の根元。位置と向きは下の Cannon の数値で決まる（ビューポートで動かしても数値で上書きされる）
+	// 砲身の回転軸（球の胴体の中心）。位置と向きは下の Cannon の数値で決まる（ビューポートで動かしても数値で上書きされる）
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Goal")
 	TObjectPtr<USceneComponent> CannonPivot;
 
-	// 砲身の見た目（標準の円柱）。メッシュやマテリアルは詳細パネルで差し替えてよい
+	// 砲身の筒（標準の円柱）。大砲の部品は全部標準メッシュで、色は Goal|Cannon|Look で決める
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Goal")
 	TObjectPtr<UStaticMeshComponent> CannonMesh;
+
+	// 砲身と一緒に傾く部品: 球の胴体・太い砲口・砲口の縁・砲口の穴
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Goal")
+	TObjectPtr<UStaticMeshComponent> CannonBodyMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Goal")
+	TObjectPtr<UStaticMeshComponent> CannonMuzzleMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Goal")
+	TObjectPtr<UStaticMeshComponent> CannonRimMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Goal")
+	TObjectPtr<UStaticMeshComponent> CannonBoreMesh;
+
+	// 傾かない部品: 根元の円形の土台・楕円の足板・U 字ブラケットの腕2本と軸の留め具2個
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Goal")
+	TObjectPtr<UStaticMeshComponent> CannonBaseRingMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Goal")
+	TObjectPtr<UStaticMeshComponent> CannonFootPlateMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Goal")
+	TObjectPtr<UStaticMeshComponent> CannonArmLeftMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Goal")
+	TObjectPtr<UStaticMeshComponent> CannonArmRightMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Goal")
+	TObjectPtr<UStaticMeshComponent> CannonHubLeftMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Goal")
+	TObjectPtr<UStaticMeshComponent> CannonHubRightMesh;
+
+	// ===== Flag（ゴルフのホールの旗。クリアになったら消える） =====
+
+	// 旗竿（標準の円柱）
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Goal|Flag")
+	TObjectPtr<UStaticMeshComponent> FlagPoleMesh;
+
+	// 旗の布（三角形のペナント。Procedural Mesh で両面を作る。はためかない）
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Goal|Flag")
+	TObjectPtr<UProceduralMeshComponent> FlagPennantMesh;
+
+	// 旗の文字。Text Render（標準のディスタンスフィールドフォント）なので、拡大してもガビガビにならない。表と裏に1枚ずつ
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Goal|Flag")
+	TObjectPtr<UTextRenderComponent> FlagTextFront;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Goal|Flag")
+	TObjectPtr<UTextRenderComponent> FlagTextBack;
+
+	// 旗を出すか。オフなら最初から旗なし
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Flag")
+	bool bShowFlag = true;
+
+	// 旗の文字
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Flag", meta=(EditCondition="bShowFlag"))
+	FText FlagString = FText::FromString(TEXT("Goal"));
+
+	// 旗竿の根元の位置（このアクターから見た位置、cm）。ビューポートのひし形でも動かせる
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Flag", meta=(EditCondition="bShowFlag", MakeEditWidget=true))
+	FVector FlagOffset = FVector(0.0, 0.0, 0.0);
+
+	// 旗全体の倍率（竿の長さ・太さ・布・文字がまとめて大きくなる。「大幅に大きく」はここ）
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Flag", meta=(EditCondition="bShowFlag", ClampMin="0.01"))
+	float FlagScale = 1.f;
+
+	// ポールの長さ（倍率をかける前、cm）
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Flag", meta=(EditCondition="bShowFlag", ClampMin="10.0", Units="cm"))
+	float PoleHeight = 400.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Flag", meta=(EditCondition="bShowFlag", ClampMin="1.0", Units="cm"))
+	float PoleDiameter = 6.f;
+
+	// 三角の旗の横幅（竿から先端まで）と高さ（竿に付く辺）。倍率をかける前、cm。旗はポールの上の端に付く
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Flag", meta=(EditCondition="bShowFlag", ClampMin="1.0", Units="cm"))
+	float FlagWidth = 240.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Flag", meta=(EditCondition="bShowFlag", ClampMin="1.0", Units="cm"))
+	float FlagHeight = 120.f;
+
+	// 文字の大きさの倍率（1＝布に収まる大きさ）
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Flag", meta=(EditCondition="bShowFlag", ClampMin="0.01"))
+	float FlagTextScale = 1.f;
+
+	// 竿と布のもとになるマテリアル。色を反映するため "Color" という名前のベクトルパラメータが必要
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Flag", meta=(EditCondition="bShowFlag"))
+	TObjectPtr<UMaterialInterface> FlagBaseMaterial;
+
+	// 竿の色・布の色・文字の色
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Flag", meta=(EditCondition="bShowFlag"))
+	FLinearColor PoleColor = FLinearColor(0.8f, 0.8f, 0.8f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Flag", meta=(EditCondition="bShowFlag"))
+	FLinearColor FlagColor = FLinearColor(0.9f, 0.05f, 0.05f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Flag", meta=(EditCondition="bShowFlag"))
+	FColor FlagTextColor = FColor::White;
 
 	// ===== Camera =====
 
@@ -85,7 +186,7 @@ protected:
 
 	// ===== Cannon =====
 
-	// 砲身の根元の位置（せり上がりきったとき。このアクターから見た位置、cm）
+	// 大砲の土台の底の位置（せり上がりきったとき。このアクターから見た位置、cm）
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon", meta=(MakeEditWidget=true))
 	FVector CannonOffset = FVector::ZeroVector;
 
@@ -93,17 +194,27 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon", meta=(ClampMin="0.0", ClampMax="90.0", Units="deg"))
 	float LaunchAngle = 75.f;
 
+	// オンにすると、エディタ上でせり上がって Launch Angle に傾いた姿を表示する（角度の確認用）。ゲームには影響しない
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon")
+	bool bPreviewLaunchAngle = false;
+
+	// 回転軸（胴体の中心）から砲口の先端までの長さ
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon", meta=(ClampMin="10.0", Units="cm"))
 	float BarrelLength = 300.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon", meta=(ClampMin="10.0", Units="cm"))
 	float BarrelDiameter = 120.f;
 
-	// 砲身が最初に隠れている深さ（せり上がりきった位置から何 cm 下か）
+	// 待っている間、砲口の先端をこのアクターの原点（穴の入口）より何 cm 下に置くか。
+	// せり上がる距離は、これと大砲の大きさから自動で決まる
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon", meta=(ClampMin="0.0", Units="cm"))
-	float RiseDepth = 400.f;
+	float StoredMuzzleDepth = 60.f;
 
-	// クリアになってから、砲身がせり上がり始めるまでの秒数
+	// 鉄球が砲口に吸い込まれるのにかける秒数。吸い込み終わってから演出用のカメラに切り替える
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon", meta=(ClampMin="0.01", Units="s"))
+	float SwallowTime = 0.6f;
+
+	// クリアになってから、砲身がせり上がり始めるまでの秒数（Swallow Time より短いときは Swallow Time）
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon", meta=(ClampMin="0.0", Units="s"))
 	float RiseStartDelay = 0.5f;
 
@@ -134,6 +245,82 @@ protected:
 	// 震えている間に何往復するか（多いほど細かく震える）
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon", meta=(ClampMin="0.0"))
 	float ShakeCycles = 4.f;
+
+	// ===== Cannon|Look（大砲の形と色） =====
+	// ここの長さ（cm）は Barrel Diameter が 120 のときの値。Barrel Diameter を変えると同じ割合で全部が大きくなる
+	// （砲身の長さ Barrel Length だけは、そのままの値）
+
+	// 球の胴体の直径
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon|Look", meta=(ClampMin="1.0", Units="cm"))
+	float BodyDiameter = 170.f;
+
+	// 太い砲口の直径と長さ（縁のすぐ下）
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon|Look", meta=(ClampMin="1.0", Units="cm"))
+	float MuzzleDiameter = 145.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon|Look", meta=(ClampMin="0.0", Units="cm"))
+	float MuzzleLength = 60.f;
+
+	// 砲口の縁（リング）の外側の半径
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon|Look", meta=(ClampMin="1.0", Units="cm"))
+	float RimRadius = 85.f;
+
+	// 縁の太さ（外側の半径から穴まで）
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon|Look", meta=(ClampMin="0.0", Units="cm"))
+	float RimThickness = 30.f;
+
+	// 縁の、砲身の向きの長さ
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon|Look", meta=(ClampMin="0.1", Units="cm"))
+	float RimLength = 25.f;
+
+	// 根元の円形の土台の直径と高さ
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon|Look", meta=(ClampMin="1.0", Units="cm"))
+	float BaseDiameter = 290.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon|Look", meta=(ClampMin="0.1", Units="cm"))
+	float BaseHeight = 30.f;
+
+	// 土台の上の足板（X＝前後、Y＝左右。違う値にすると楕円）と厚み
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon|Look", meta=(ClampMin="1.0"))
+	FVector2D FootPlateSize = FVector2D(260.0, 230.0);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon|Look", meta=(ClampMin="0.1", Units="cm"))
+	float FootPlateHeight = 20.f;
+
+	// 土台の底から回転軸（胴体の中心）までの高さ
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon|Look", meta=(ClampMin="0.0", Units="cm"))
+	float PivotHeight = 150.f;
+
+	// U 字ブラケットの腕の幅（前後）と厚み（左右）
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon|Look", meta=(ClampMin="1.0", Units="cm"))
+	float BracketWidth = 70.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon|Look", meta=(ClampMin="1.0", Units="cm"))
+	float BracketThickness = 20.f;
+
+	// 色のもとになるマテリアル。"Color" という名前のベクトルパラメータが必要。空なら色を変えない
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon|Look")
+	TObjectPtr<UMaterialInterface> CannonBaseMaterial;
+
+	// 胴体・筒・砲口の色
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon|Look")
+	FLinearColor BarrelColor = FLinearColor(0.03f, 0.035f, 0.05f);
+
+	// 砲口の縁と軸の留め具の色
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon|Look")
+	FLinearColor RimColor = FLinearColor(0.55f, 0.6f, 0.65f);
+
+	// 砲口の穴の色
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon|Look")
+	FLinearColor BoreColor = FLinearColor(0.003f, 0.003f, 0.003f);
+
+	// U 字ブラケットと足板の色
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon|Look")
+	FLinearColor BracketColor = FLinearColor(0.12f, 0.13f, 0.16f);
+
+	// 根元の土台の色
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Goal|Cannon|Look")
+	FLinearColor BaseColor = FLinearColor(0.25f, 0.27f, 0.3f);
 
 	// ===== Flight =====
 
@@ -286,6 +473,8 @@ private:
 	float PhaseTime = 0.f;
 	bool bCleared = false;
 	bool bCannonShown = false;
+	bool bSwallowed = false;
+	FVector SwallowStart = FVector::ZeroVector;
 	bool bRiseShakeDone = false;
 	bool bTiltShakeDone = false;
 	// 震えが始まってからの秒数（負なら震えていない）
@@ -324,6 +513,14 @@ private:
 	// TiltAlpha: 0＝真上、1＝Launch Angle。ShakeOffset は震えの分の回転（度）
 	void UpdateCannonLayout(float RiseAlpha, float TiltAlpha = 1.f, FRotator ShakeOffset = FRotator::ZeroRotator);
 	FVector GetMuzzleLocation() const;
+	TArray<UStaticMeshComponent*> GetCannonParts() const;
+	// Look の長さにかける倍率（Barrel Diameter / 120）
+	float GetCannonScale() const { return BarrelDiameter / 120.f; }
+	// 鉄球を砲口へ吸い込む。吸い込み終わったら隠して、演出用のカメラに切り替える
+	void UpdateSwallow();
+	void UpdateCannonColors();
+	void UpdateFlagLayout();
+	void SetFlagVisible(bool bVisible);
 	bool IsBallInGoalArea(const AActor* InBall) const;
 	void UpdateCamera(float DeltaSeconds, bool bSnap);
 

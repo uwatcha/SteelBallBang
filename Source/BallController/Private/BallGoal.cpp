@@ -21,6 +21,8 @@
 #include "Engine/SkyLight.h"
 #include "EngineUtils.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -28,6 +30,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
+#include "ProceduralMeshComponent.h"
 #include "Sound/SoundBase.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
@@ -48,13 +51,61 @@ ABallGoal::ABallGoal()
 	CannonPivot = CreateDefaultSubobject<USceneComponent>(TEXT("CannonPivot"));
 	CannonPivot->SetupAttachment(RootComponent);
 
-	CannonMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CannonMesh"));
-	CannonMesh->SetupAttachment(CannonPivot);
-	CannonMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	CannonMesh->SetGenerateOverlapEvents(false);
-
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	if (CylinderMesh.Succeeded()) CannonMesh->SetStaticMesh(CylinderMesh.Object);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
+
+	// 大砲の部品。砲身側は CannonPivot に付けて傾け、土台側は Root に付けて水平のままにする
+	auto MakeCannonPart = [this](const TCHAR* Name, USceneComponent* Parent, UStaticMesh* Mesh)
+	{
+		UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+		Part->SetupAttachment(Parent);
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Part->SetGenerateOverlapEvents(false);
+		if (Mesh) Part->SetStaticMesh(Mesh);
+		return Part;
+	};
+	CannonMesh = MakeCannonPart(TEXT("CannonMesh"), CannonPivot, CylinderMesh.Object);
+	CannonBodyMesh = MakeCannonPart(TEXT("CannonBodyMesh"), CannonPivot, SphereMesh.Object);
+	CannonMuzzleMesh = MakeCannonPart(TEXT("CannonMuzzleMesh"), CannonPivot, CylinderMesh.Object);
+	CannonRimMesh = MakeCannonPart(TEXT("CannonRimMesh"), CannonPivot, CylinderMesh.Object);
+	CannonBoreMesh = MakeCannonPart(TEXT("CannonBoreMesh"), CannonPivot, CylinderMesh.Object);
+	CannonBaseRingMesh = MakeCannonPart(TEXT("CannonBaseRingMesh"), RootComponent, CylinderMesh.Object);
+	CannonFootPlateMesh = MakeCannonPart(TEXT("CannonFootPlateMesh"), RootComponent, CylinderMesh.Object);
+	CannonArmLeftMesh = MakeCannonPart(TEXT("CannonArmLeftMesh"), RootComponent, CubeMesh.Object);
+	CannonArmRightMesh = MakeCannonPart(TEXT("CannonArmRightMesh"), RootComponent, CubeMesh.Object);
+	CannonHubLeftMesh = MakeCannonPart(TEXT("CannonHubLeftMesh"), RootComponent, CylinderMesh.Object);
+	CannonHubRightMesh = MakeCannonPart(TEXT("CannonHubRightMesh"), RootComponent, CylinderMesh.Object);
+
+	// 旗（標準の円柱・三角形の Procedural Mesh・Text Render）
+	FlagPoleMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FlagPoleMesh"));
+	FlagPoleMesh->SetupAttachment(RootComponent);
+	FlagPoleMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	FlagPoleMesh->SetGenerateOverlapEvents(false);
+	FlagPoleMesh->SetCastShadow(false);
+	FlagPennantMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("FlagPennantMesh"));
+	FlagPennantMesh->SetupAttachment(RootComponent);
+	FlagPennantMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	FlagPennantMesh->SetGenerateOverlapEvents(false);
+	FlagPennantMesh->SetCastShadow(false);
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> ShapeMaterial(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	if (ShapeMaterial.Succeeded())
+	{
+		FlagBaseMaterial = ShapeMaterial.Object;
+		CannonBaseMaterial = ShapeMaterial.Object;
+	}
+	FlagTextFront = CreateDefaultSubobject<UTextRenderComponent>(TEXT("FlagTextFront"));
+	FlagTextFront->SetupAttachment(RootComponent);
+	FlagTextBack = CreateDefaultSubobject<UTextRenderComponent>(TEXT("FlagTextBack"));
+	FlagTextBack->SetupAttachment(RootComponent);
+	for (UTextRenderComponent* T : { FlagTextFront.Get(), FlagTextBack.Get() })
+	{
+		T->SetHorizontalAlignment(EHTA_Center);
+		T->SetVerticalAlignment(EVRTA_TextCenter);
+		T->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		T->SetCastShadow(false);
+	}
+	if (CylinderMesh.Succeeded()) FlagPoleMesh->SetStaticMesh(CylinderMesh.Object);
 
 	static ConstructorHelpers::FObjectFinder<UTexture2D> TitleLogo(TEXT("/Game/UI/T_TitleLogo.T_TitleLogo"));
 	if (TitleLogo.Succeeded()) Credits.Logo = TitleLogo.Object;
@@ -66,32 +117,192 @@ ABallGoal::ABallGoal()
 void ABallGoal::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
-	// エディタでは、せり上がりきった姿を見せる（角度や長さを確かめやすいように）
-	UpdateCannonLayout(1.f);
+	// エディタでも、ふだんは穴の中で待つ姿を見せる（Preview Launch Angle がオンなら、せり上がって傾いた姿）
+	UpdateCannonLayout(bPreviewLaunchAngle ? 1.f : 0.f, bPreviewLaunchAngle ? 1.f : 0.f);
+	UpdateCannonColors();
+	UpdateFlagLayout();
+}
+
+void ABallGoal::UpdateFlagLayout()
+{
+	if (!FlagPoleMesh || !FlagPennantMesh || !FlagTextFront || !FlagTextBack) return;
+	const double S = FlagScale;
+	const double PoleH = PoleHeight * S;
+	const double PoleD = PoleDiameter * S;
+	const double W = FlagWidth * S;
+	const double H = FlagHeight * S;
+
+	FlagPoleMesh->SetRelativeLocation(FlagOffset + FVector(0.0, 0.0, PoleH * 0.5));
+	FlagPoleMesh->SetRelativeScale3D(FVector(PoleD / 100.0, PoleD / 100.0, PoleH / 100.0));
+
+	// 三角の旗。竿の上端・竿に沿った下・先端の3点（FlagOffset が基準）
+	const FVector Top(0.0, PoleD * 0.5, PoleH);
+	const FVector Bottom(0.0, PoleD * 0.5, PoleH - H);
+	const FVector Tip(0.0, PoleD * 0.5 + W, PoleH - H * 0.5);
+	// 表（+X 向き）と裏（-X 向き）で頂点を分けて、両側から見えるようにする
+	const TArray<FVector> Vertices = { Top, Bottom, Tip, Top, Bottom, Tip };
+	const TArray<int32> Triangles = { 0, 2, 1, 3, 4, 5 };
+	const FVector Front = FVector::ForwardVector;
+	const TArray<FVector> Normals = { Front, Front, Front, -Front, -Front, -Front };
+	FlagPennantMesh->SetRelativeLocation(FlagOffset);
+	FlagPennantMesh->CreateMeshSection_LinearColor(0, Vertices, Triangles, Normals, TArray<FVector2D>(), TArray<FLinearColor>(), TArray<FProcMeshTangent>(), false);
+
+	// 文字は三角の重心に置き、はみ出ない大きさにする
+	const FVector TextCenter = FlagOffset + FVector(0.0, PoleD * 0.5 + W / 3.0, PoleH - H * 0.5);
+	const float TextSize = FlagTextScale * FMath::Min(H * 0.4, W / 3.5);
+	const double Face = FMath::Max(1.0, S);
+	FlagTextFront->SetRelativeLocationAndRotation(TextCenter + FVector(Face, 0.0, 0.0), FRotator::ZeroRotator);
+	FlagTextBack->SetRelativeLocationAndRotation(TextCenter - FVector(Face, 0.0, 0.0), FRotator(0.0, 180.0, 0.0));
+	for (UTextRenderComponent* T : { FlagTextFront.Get(), FlagTextBack.Get() })
+	{
+		T->SetText(FlagString);
+		T->SetWorldSize(TextSize);
+		T->SetTextRenderColor(FlagTextColor);
+	}
+
+	// 色は Flag Base Material（標準は BasicShapeMaterial）の Color パラメータ。
+	// 標準の円柱の既定マテリアルには Color がないので、親を必ず指定して作る
+	if (FlagBaseMaterial)
+	{
+		const TPair<UMeshComponent*, FLinearColor> Parts[] = { { FlagPoleMesh.Get(), PoleColor }, { FlagPennantMesh.Get(), FlagColor } };
+		for (const TPair<UMeshComponent*, FLinearColor>& Part : Parts)
+		{
+			UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(Part.Key->GetMaterial(0));
+			if (!M || M->Parent != FlagBaseMaterial)
+			{
+				M = UMaterialInstanceDynamic::Create(FlagBaseMaterial, this);
+				Part.Key->SetMaterial(0, M);
+			}
+			M->SetVectorParameterValue(TEXT("Color"), Part.Value);
+		}
+	}
+
+	SetFlagVisible(bShowFlag);
+}
+
+void ABallGoal::SetFlagVisible(bool bVisible)
+{
+	for (UPrimitiveComponent* P : { (UPrimitiveComponent*)FlagPoleMesh.Get(), (UPrimitiveComponent*)FlagPennantMesh.Get(), (UPrimitiveComponent*)FlagTextFront.Get(), (UPrimitiveComponent*)FlagTextBack.Get() })
+	{
+		if (P) P->SetVisibility(bVisible);
+	}
 }
 
 void ABallGoal::BeginPlay()
 {
 	Super::BeginPlay();
-	// ゲームが始まったら砲身は穴の下に隠しておく
-	UpdateCannonLayout(0.f);
-	CannonMesh->SetHiddenInGame(true);
+	// ゲームが始まったら大砲は穴の中で真上を向いて待つ
+	UpdateCannonLayout(0.f, 0.f);
+	UpdateCannonColors();
+	UpdateFlagLayout();
 }
 
 void ABallGoal::UpdateCannonLayout(float RiseAlpha, float TiltAlpha, FRotator ShakeOffset)
 {
-	// 砲身の向き: このアクターの X の方へ、水平から LaunchAngle 度上を向く（円柱の Z 軸をその向きに合わせる）
-	// 傾き: TiltAlpha 0＝真上（90 度）、1＝LaunchAngle
+	// 砲身の向き: このアクターの Z（真上）から X の方へ倒す。TiltAlpha 0＝真上（90 度）、1＝LaunchAngle
 	const float Angle = FMath::Lerp(90.f, FMath::Clamp(LaunchAngle, 0.f, 90.f), FMath::Clamp(TiltAlpha, 0.f, 1.f));
-	const float Rad = FMath::DegreesToRadians(Angle);
-	const FVector LocalDir(FMath::Cos(Rad), 0.f, FMath::Sin(Rad));
-	const FQuat Base = FRotationMatrix::MakeFromZ(LocalDir).ToQuat();
+	const FQuat Base = FRotator(Angle - 90.f, 0.f, 0.f).Quaternion();
+	// Ground は土台の底。回転軸はそこから PivotHeight 上
+	const double K = GetCannonScale();
+	const double Pivot = PivotHeight * K;
+	// 待っているときに砲口が原点より StoredMuzzleDepth 下になるように下げる
+	const double Drop = FMath::Max(0.0, CannonOffset.Z + Pivot + BarrelLength + StoredMuzzleDepth);
+	const FVector Ground = CannonOffset - FVector(0.0, 0.0, Drop * (1.f - RiseAlpha));
 	CannonPivot->SetRelativeRotation(Base * ShakeOffset.Quaternion());
-	CannonPivot->SetRelativeLocation(CannonOffset - FVector(0.f, 0.f, RiseDepth * (1.f - RiseAlpha)));
+	CannonPivot->SetRelativeLocation(Ground + FVector(0.0, 0.0, Pivot));
 
-	// 標準の円柱は直径 100・高さ 100 で中心が原点なので、根元が CannonPivot に来るように半分ずらす
-	CannonMesh->SetRelativeLocation(FVector(0.f, 0.f, BarrelLength * 0.5f));
-	CannonMesh->SetRelativeScale3D(FVector(BarrelDiameter / 100.f, BarrelDiameter / 100.f, BarrelLength / 100.f));
+	// 標準の円柱・球・立方体は大きさ 100 で中心が原点
+	auto Place = [](UStaticMeshComponent* Part, const FVector& Location, const FVector& Size)
+	{
+		Part->SetRelativeLocation(Location);
+		Part->SetRelativeScale3D(Size / 100.0);
+	};
+
+	// 砲身側（Z が砲身の向き）。先端から 縁 → 太い砲口 → 筒 の順
+	const double Rim = FMath::Min<double>(RimLength * K, BarrelLength);
+	const double Muzzle = FMath::Min<double>(MuzzleLength * K, BarrelLength - Rim);
+	const double Tube = BarrelLength - Rim - Muzzle;
+	const double Bore = FMath::Max(1.0, 2.0 * (RimRadius - RimThickness) * K);
+	Place(CannonBodyMesh, FVector::ZeroVector, FVector(BodyDiameter * K));
+	Place(CannonMesh, FVector(0.0, 0.0, Tube * 0.5), FVector(BarrelDiameter, BarrelDiameter, Tube));
+	Place(CannonMuzzleMesh, FVector(0.0, 0.0, Tube + Muzzle * 0.5), FVector(MuzzleDiameter * K, MuzzleDiameter * K, Muzzle));
+	Place(CannonRimMesh, FVector(0.0, 0.0, BarrelLength - Rim * 0.5), FVector(2.0 * RimRadius * K, 2.0 * RimRadius * K, Rim));
+	// 穴は黒い薄い円板を先端にほんの少し出して表す
+	Place(CannonBoreMesh, FVector(0.0, 0.0, BarrelLength), FVector(Bore, Bore, 1.0));
+	// 土台側（傾かない）
+	const double BaseH = BaseHeight * K;
+	const double PlateH = FootPlateHeight * K;
+	const double Thick = BracketThickness * K;
+	Place(CannonBaseRingMesh, Ground + FVector(0.0, 0.0, BaseH * 0.5), FVector(BaseDiameter * K, BaseDiameter * K, BaseH));
+	Place(CannonFootPlateMesh, Ground + FVector(0.0, 0.0, BaseH + PlateH * 0.5), FVector(FootPlateSize.X * K, FootPlateSize.Y * K, PlateH));
+	const double ArmBottom = BaseH + PlateH;
+	const double ArmHeight = FMath::Max<double>(1.0, Pivot - ArmBottom);
+	const double ArmY = (BodyDiameter + BracketThickness) * 0.5 * K;
+	const double HubSize = BracketWidth * 0.8 * K;
+	UStaticMeshComponent* Arms[] = { CannonArmLeftMesh, CannonArmRightMesh };
+	UStaticMeshComponent* Hubs[] = { CannonHubLeftMesh, CannonHubRightMesh };
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const double Side = i == 0 ? -1.0 : 1.0;
+		Place(Arms[i], Ground + FVector(0.0, Side * ArmY, ArmBottom + ArmHeight * 0.5), FVector(BracketWidth * K, Thick, ArmHeight));
+		// 留め具は円柱を横倒しにして、腕の上端の外側に付ける
+		Place(Hubs[i], Ground + FVector(0.0, Side * (ArmY + Thick * 0.5), Pivot), FVector(HubSize, HubSize, Thick));
+		Hubs[i]->SetRelativeRotation(FRotator(0.0, 0.0, 90.0));
+	}
+}
+
+TArray<UStaticMeshComponent*> ABallGoal::GetCannonParts() const
+{
+	return { CannonMesh, CannonBodyMesh, CannonMuzzleMesh, CannonRimMesh, CannonBoreMesh, CannonBaseRingMesh,
+		CannonFootPlateMesh, CannonArmLeftMesh, CannonArmRightMesh, CannonHubLeftMesh, CannonHubRightMesh };
+}
+
+void ABallGoal::UpdateSwallow()
+{
+	if (bSwallowed) return;
+	ASteelBallPawn* B = Ball.Get();
+	const float Alpha = FMath::Clamp(PhaseTime / FMath::Max(SwallowTime, 0.01f), 0.f, 1.f);
+	if (B)
+	{
+		// 砲口の真上を通って筒の中へ入る曲線（2次ベジェ）。だんだん速くする
+		const FVector Up = CannonPivot->GetUpVector();
+		const FVector Muzzle = GetMuzzleLocation();
+		const float Radius = B->GetRootComponent()->Bounds.SphereRadius;
+		const FVector End = Muzzle - Up * Radius * 3.f;
+		const FVector Above = Muzzle + Up * (FMath::Max(0.0, FVector::DotProduct(SwallowStart - Muzzle, Up)) + Radius * 2.f);
+		const float T = Alpha * Alpha;
+		const FVector Location = FMath::Lerp(FMath::Lerp(SwallowStart, Above, T), FMath::Lerp(Above, End, T), T);
+		B->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
+	}
+	if (Alpha < 1.f) return;
+
+	bSwallowed = true;
+	if (B) B->SetActorHiddenInGame(true);
+	LookTarget = GetMuzzleLocation();
+	UpdateCamera(0.f, true);
+	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
+	{
+		if (ActiveCamera) PC->SetViewTargetWithBlend(ActiveCamera, CameraBlendTime, VTBlend_Cubic);
+	}
+}
+
+void ABallGoal::UpdateCannonColors()
+{
+	if (!CannonBaseMaterial) return;
+	// GetCannonParts と同じ順
+	const FLinearColor Colors[] = { BarrelColor, BarrelColor, BarrelColor, RimColor, BoreColor, BaseColor,
+		BracketColor, BracketColor, BracketColor, RimColor, RimColor };
+	const TArray<UStaticMeshComponent*> Parts = GetCannonParts();
+	for (int32 i = 0; i < Parts.Num(); ++i)
+	{
+		UMaterialInstanceDynamic* M = Cast<UMaterialInstanceDynamic>(Parts[i]->GetMaterial(0));
+		if (!M || M->Parent != CannonBaseMaterial)
+		{
+			M = UMaterialInstanceDynamic::Create(CannonBaseMaterial, this);
+			Parts[i]->SetMaterial(0, M);
+		}
+		M->SetVectorParameterValue(TEXT("Color"), Colors[i]);
+	}
 }
 
 FVector ABallGoal::GetMuzzleLocation() const
@@ -128,17 +339,19 @@ void ABallGoal::Tick(float DeltaSeconds)
 	{
 	case EPhase::Rising:
 	{
-		if (PhaseTime >= RiseStartDelay && !bCannonShown)
+		UpdateSwallow();
+		// せり上がりは、鉄球を吸い込み終わってから
+		const float RiseStart = FMath::Max(RiseStartDelay, SwallowTime);
+		if (PhaseTime >= RiseStart && !bCannonShown)
 		{
 			bCannonShown = true;
-			CannonMesh->SetHiddenInGame(false);
 			if (CannonRiseSound) UGameplayStatics::PlaySoundAtLocation(this, CannonRiseSound, CannonPivot->GetComponentLocation(), SoundVolume);
 		}
 		// 時刻: せり上がり切る → 待つ → 傾く → 傾き切る → 待つ → 発射。傾くのはせり上がり切ってから
-		const float RiseEnd = RiseStartDelay + RiseTime;
+		const float RiseEnd = RiseStart + RiseTime;
 		const float TiltStart = RiseEnd + AfterRiseWait;
 		const float TiltEnd = TiltStart + TiltTime;
-		const float Alpha = FMath::Clamp((PhaseTime - RiseStartDelay) / FMath::Max(RiseTime, 0.01f), 0.f, 1.f);
+		const float Alpha = FMath::Clamp((PhaseTime - RiseStart) / FMath::Max(RiseTime, 0.01f), 0.f, 1.f);
 		const float TiltAlpha = TiltTime > 0.f ? FMath::Clamp((PhaseTime - TiltStart) / TiltTime, 0.f, 1.f) : (PhaseTime >= TiltStart ? 1.f : 0.f);
 
 		// ガチャン: せり上がり切った瞬間と、傾き切った瞬間に震えを始める
@@ -223,6 +436,7 @@ void ABallGoal::StartClear()
 {
 	if (bCleared) return;
 	bCleared = true;
+	SetFlagVisible(false); // 旗はゴールに入ったら消える
 	Phase = EPhase::Rising;
 	PhaseTime = 0.f;
 
@@ -247,7 +461,7 @@ void ABallGoal::StartClear()
 		GameMode->SetOutOfBoundsCheckEnabled(false);
 	}
 
-	// 鉄球を止めて隠す（砲身の中に入った扱い）。物理を切るので、操作や能力の力も効かなくなる
+	// 鉄球を止める（このあと UpdateSwallow で砲口へ吸い込んでから隠す）。物理を切るので、操作や能力の力も効かなくなる
 	ASteelBallPawn* B = Cast<ASteelBallPawn>(UGameplayStatics::GetPlayerPawn(this, 0));
 	Ball = B;
 	if (B)
@@ -258,7 +472,7 @@ void ABallGoal::StartClear()
 			Body->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
 			Body->SetSimulatePhysics(false);
 		}
-		B->SetActorHiddenInGame(true);
+		SwallowStart = B->GetActorLocation();
 	}
 
 	// 演出用のカメラ。なければ Fallback Camera Offset の位置に出す
@@ -272,12 +486,9 @@ void ABallGoal::StartClear()
 			ActiveCamera->GetCameraComponent()->SetConstraintAspectRatio(false);
 		}
 	}
+	// カメラの切り替えは、鉄球を吸い込み終わってから（UpdateSwallow）
 	LookTarget = GetMuzzleLocation();
 	UpdateCamera(0.f, true);
-	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
-	{
-		if (ActiveCamera) PC->SetViewTargetWithBlend(ActiveCamera, CameraBlendTime, VTBlend_Cubic);
-	}
 
 	if (ClearSound) UGameplayStatics::PlaySound2D(this, ClearSound, SoundVolume);
 	PrepareNight();
