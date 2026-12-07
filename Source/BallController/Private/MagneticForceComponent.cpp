@@ -232,7 +232,7 @@ void UMagneticForceComponent::PullTargets(UPrimitiveComponent* Ball)
 		Target->AddForce(Accel, NAME_None, true);
 
 #if WITH_EDITOR
-		if (bShowDebug)
+		if (bShowDebug && BallDebug::IsScreenEnabled()) // [Claude 12/7] sbb.Debug 0 で線・文字も消す
 		{
 			const FColor LineColor = Distance <= Range ? FColor::Cyan : FColor::Orange;
 			DrawDebugLine(GetWorld(), BallLocation, Target->GetComponentLocation(), LineColor, false, 0.f, 0, 3.f);

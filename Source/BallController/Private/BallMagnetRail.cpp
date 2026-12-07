@@ -897,7 +897,7 @@ void ABallMagnetRail::UpdateCling(float DeltaTime)
 	bHasTrackedDistance = true;
 
 #if WITH_EDITOR
-	if (bShowDebug)
+	if (bShowDebug && BallDebug::IsScreenEnabled()) // [Claude 12/7] sbb.Debug 0 で線・文字も消す
 	{
 		const TCHAR* StateName = (State == ERailState::Magnet) ? TEXT("MAGNET") : (State == ERailState::Assist) ? TEXT("ASSIST") : TEXT("RIDE");
 		SB_SCREEN(FColor::Cyan, FString::Printf(TEXT("MagnetRail %s: %s  Dist %.0f / %.0f  Speed %.0f  Gap %.0f  Twist %.0f  Boost %.0f  BallR %.1f  PipeBallR %.1f  Side %.0f  SideSpeed %.0f"),
