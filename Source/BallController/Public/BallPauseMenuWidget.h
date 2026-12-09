@@ -1,8 +1,8 @@
 // Author: Claude（ファイル全体を Claude が実装。README.md「実装者の記録」参照）
 // Esc で開くポーズ画面。上に「PAUSE」、中央にページ、下に戻り方の案内を出す。
-// ページは「基本操作の画像 → 取得した能力の説明（MF → SB）」の順。能力の説明は、取得したときに出した能力説明パネル
+// ページは取得した能力の説明（MF → SB の順）。1つもなければ空のときの文字を出す。能力の説明は、取得したときに出した能力説明パネル
 // （UBallAbilityPanelWidget）を説明のページだけ出す形で中に埋め込む。
-// 画面の左右の三角（または ← → / A D キー）でページをめくる。ループはせず、端のページでは押せない方の三角を灰色にする。
+// 画面の左右の三角（または ← → / A D キー）でページをめくる。ループはせず、端のページでは進めない方の三角を出さない。
 // 配置は C++ で組むので Widget Blueprint は不要。中身と見た目は UBallPauseMenuComponent（BP_CursorController）が渡す。
 // 出ている間はゲームを一時停止し、Esc・ポーズのキーで閉じる（クリックでは閉じない）。
 
@@ -15,7 +15,6 @@
 #include "BallAbilityPanelWidget.h"
 #include "BallPauseMenuWidget.generated.h"
 
-class UTexture2D;
 class USizeBox;
 class UTextBlock;
 
@@ -24,7 +23,8 @@ struct FBallPauseMenuContent
 {
 	FText Title;
 	FText Hint;
-	UTexture2D* ControlsImage = nullptr;
+	// 能力のページが1つもないときに出す文字
+	FText EmptyText;
 	// 能力のページ（取得した能力だけ、出す順に並べる）
 	TArray<FBallAbilityPanelData> AbilityPages;
 
@@ -41,7 +41,6 @@ struct FBallPauseMenuContent
 	FLinearColor TextColor = FLinearColor::White;
 	FLinearColor ArrowColor = FLinearColor::White;
 	FLinearColor ArrowHoverColor = FLinearColor(1.f, 0.85f, 0.2f, 1.f);
-	FLinearColor ArrowDisabledColor = FLinearColor(0.3f, 0.3f, 0.3f, 1.f);
 };
 
 UCLASS(NotBlueprintable)
@@ -51,7 +50,7 @@ class BALLCONTROLLER_API UBallPauseMenuWidget : public UUserWidget
 
 public:
 	// AddToViewport の前に呼ぶ
-	void SetContent(const FBallPauseMenuContent& InContent) { Content = InContent; ControlsImage = InContent.ControlsImage; }
+	void SetContent(const FBallPauseMenuContent& InContent) { Content = InContent; }
 
 	// ゲームを再開して閉じる
 	void CloseMenu();
@@ -69,15 +68,11 @@ protected:
 private:
 	FBallPauseMenuContent Content;
 
-	// 画像が消されないように持っておく
-	UPROPERTY(Transient)
-	TObjectPtr<UTexture2D> ControlsImage;
-
 	// ページの中身を入れる枠
 	UPROPERTY(Transient)
 	TObjectPtr<USizeBox> PageBox;
 
-	// 今のページの能力説明パネル（基本操作のページでは空）。ページを変えると消す（動画も止まる）
+	// 今のページの能力説明パネル（能力がないときは空）。ページを変えると消す（動画も止まる）
 	UPROPERTY(Transient)
 	TObjectPtr<UBallAbilityPanelWidget> PagePanel;
 
@@ -91,7 +86,7 @@ private:
 
 	void BuildLayout();
 	UTextBlock* MakeText(const FName& Name, const FText& Text, const FSlateFontInfo& Font, const FLinearColor& Color);
-	int32 GetPageCount() const { return 1 + Content.AbilityPages.Num(); }
+	int32 GetPageCount() const { return Content.AbilityPages.Num(); }
 	void ShowPage(int32 NewIndex);
 	bool CanTurn(int32 Direction) const;
 	// 三角の3つの頂点（このウィジェットのローカル座標）。Direction: -1 = 左、1 = 右

@@ -13,6 +13,7 @@
 #include "Components/ActorComponent.h"
 #include "Fonts/SlateFontInfo.h"
 #include "Styling/SlateBrush.h"
+#include "InputCoreTypes.h"
 #include "BallAbilitySubsystem.h"
 #include "BallAbilityHUDComponent.generated.h"
 
@@ -52,6 +53,7 @@ struct FBallAbilityHUDLook
 	FLinearColor KeyColor = FLinearColor::White;
 	FLinearColor ShadowColor = FLinearColor(0.f, 0.f, 0.f, 0.8f);
 	FLinearColor ActiveColor = FLinearColor(1.f, 0.85f, 0.2f, 1.f);
+	FLinearColor PauseIconColor = FLinearColor::White;
 	FSlateFontInfo KeyFont;
 };
 
@@ -68,6 +70,7 @@ public:
 		FString KeyLabel;
 		bool bSpaceKey = false;
 		bool bActive = false;
+		bool bPauseGlyph = false; // オン: Icon の代わりに「一時停止」の記号（縦棒2本）を描く
 	};
 
 	void SetLook(const FBallAbilityHUDLook& InLook) { Look = InLook; }
@@ -107,6 +110,22 @@ private:
 	// オン: 取得アイテムを取る前の能力も表示する。オフ: 使えるようになった能力だけ表示する
 	UPROPERTY(EditAnywhere, Category="AbilityHUD")
 	bool bShowLockedAbilities = false;
+
+	// オン: 一番左に「一時停止」の項目を出す（取得済みの能力に関係なく常に表示）
+	UPROPERTY(EditAnywhere, Category="AbilityHUD|Pause")
+	bool bShowPause = true;
+
+	// 一時停止の項目のアイコン。空なら縦棒2本の記号を描く
+	UPROPERTY(EditAnywhere, Category="AbilityHUD|Pause")
+	TSoftObjectPtr<UTexture2D> PauseIcon;
+
+	// 一時停止の記号の色
+	UPROPERTY(EditAnywhere, Category="AbilityHUD|Pause")
+	FLinearColor PauseIconColor = FLinearColor::White;
+
+	// 表示するキー。同じ所有者の Ball Pause Menu Component の Pause Action からも調べるが、見つからなければこのキーを出す
+	UPROPERTY(EditAnywhere, Category="AbilityHUD|Pause")
+	FKey FallbackPauseKey = EKeys::Escape;
 
 	// オン: キーを押している（能力を使っている）間、アイコンとキーを Active Color にする
 	UPROPERTY(EditAnywhere, Category="AbilityHUD")
@@ -194,6 +213,9 @@ private:
 	// 読み込んだアイコン（Entries と同じ順）。消されないように持っておく
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UTexture2D>> LoadedIcons;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> LoadedPauseIcon;
 
 	FBallAbilityHUDLook MakeLook() const;
 	static FKey FindKeyForAction(const APlayerController* PC, const class UInputAction* Action);

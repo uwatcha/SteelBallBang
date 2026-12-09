@@ -1,9 +1,9 @@
 // Author: Claude（ファイル全体を Claude が実装。README.md「実装者の記録」参照）
 // Esc（Pause Action）でポーズ画面（UBallPauseMenuWidget）を開く。PlayerController（BP_CursorController）に付けて使う。
-// - ページは「基本操作の画像（T_ControlsPanel）→ 取得した能力の説明（EBallAbility の順: MF → SB）」。取っていない能力は飛ばす
+// - ページは取得した能力の説明（EBallAbility の順: MF → SB）。取っていない能力は飛ばし、1つもなければ Empty Text を出す
 // - 能力の説明は、取得したときに出した能力説明パネルを中に埋め込む。中身はレベルに置いた BallAbilityPickup の
 //   「Pickup|Panel」をそのまま使う（二重に入力しない）
-// - 画面の左右の三角でページをめくる（ループしない。端のページでは押せない方の三角が灰色）
+// - 画面の左右の三角でページをめくる（ループしない。端のページでは進めない方の三角を出さない）
 // - 能力説明パネルなどでゲームがすでに止まっているときは開かない
 // 閉じるのはウィジェット側（Esc・Pause Action のキー）なので、IA の Trigger When Paused は要らない。
 
@@ -16,7 +16,6 @@
 
 class UInputAction;
 class UInputMappingContext;
-class UTexture2D;
 class UBallPauseMenuWidget;
 
 UCLASS(ClassGroup=(UI), meta=(BlueprintSpawnableComponent), PrioritizeCategories=("PauseMenu"))
@@ -36,6 +35,9 @@ public:
 	UFUNCTION(BlueprintPure, Category="PauseMenu")
 	bool IsMenuOpen() const;
 
+	// ポーズ画面を開く入力（左下のキー表示 UBallAbilityHUDComponent が、表示するキーを調べるのに使う）
+	UInputAction* GetPauseAction() const { return PauseAction; }
+
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
@@ -52,9 +54,9 @@ private:
 	UPROPERTY(EditAnywhere, Category="PauseMenu")
 	int32 MappingPriority = 0;
 
-	// 基本操作の画像（Content/UI/T_ControlsPanel）。空なら出さない
+	// 能力を1つも取っていないときに、ページの場所に出す文字。空なら出さない
 	UPROPERTY(EditAnywhere, Category="PauseMenu")
-	TObjectPtr<UTexture2D> ControlsImage;
+	FText EmptyText = NSLOCTEXT("BallPauseMenu", "DefaultEmpty", "まだ能力を持っていません");
 
 	// 上に出す文字。空なら出さない
 	UPROPERTY(EditAnywhere, Category="PauseMenu")
@@ -70,7 +72,7 @@ private:
 
 	// ====== 配置（画面 1920x1080 のときのピクセル数） ======
 
-	// ページ（基本操作の画像・能力の説明）の大きさ。画面に入らないときは縮める
+	// ページ（能力の説明）の大きさ。画面に入らないときは縮める
 	UPROPERTY(EditAnywhere, Category="PauseMenu|Layout")
 	FVector2D PageSize = FVector2D(1440.0, 810.0);
 
@@ -92,17 +94,13 @@ private:
 	UPROPERTY(EditAnywhere, Category="PauseMenu|Look")
 	FLinearColor TextColor = FLinearColor::White;
 
-	// 押せる三角の色
+	// 三角の色
 	UPROPERTY(EditAnywhere, Category="PauseMenu|Look")
 	FLinearColor ArrowColor = FLinearColor::White;
 
 	// マウスが乗っているときの三角の色
 	UPROPERTY(EditAnywhere, Category="PauseMenu|Look")
 	FLinearColor ArrowHoverColor = FLinearColor(1.f, 0.85f, 0.2f, 1.f);
-
-	// 押せない三角（端のページ）の色
-	UPROPERTY(EditAnywhere, Category="PauseMenu|Look")
-	FLinearColor ArrowDisabledColor = FLinearColor(0.3f, 0.3f, 0.3f, 1.f);
 
 	// 「PAUSE」のフォント
 	UPROPERTY(EditAnywhere, Category="PauseMenu|Look")

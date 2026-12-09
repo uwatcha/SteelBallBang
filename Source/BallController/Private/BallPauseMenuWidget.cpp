@@ -5,13 +5,11 @@
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
-#include "Components/Image.h"
 #include "Components/ScaleBox.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
-#include "Engine/Texture2D.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
@@ -100,7 +98,7 @@ void UBallPauseMenuWidget::BuildLayout()
 
 void UBallPauseMenuWidget::ShowPage(int32 NewIndex)
 {
-	PageIndex = FMath::Clamp(NewIndex, 0, GetPageCount() - 1);
+	PageIndex = FMath::Clamp(NewIndex, 0, FMath::Max(GetPageCount() - 1, 0));
 
 	// 前のページの能力説明パネルを消す（動画も NativeDestruct で止まる）
 	if (PagePanel)
@@ -110,14 +108,20 @@ void UBallPauseMenuWidget::ShowPage(int32 NewIndex)
 	}
 	PageBox->ClearChildren();
 
-	if (PageIndex == 0)
+	// 能力を1つも取っていない: 文字だけを枠の中央に出す
+	if (GetPageCount() == 0)
 	{
-		// 基本操作の画像
-		if (ControlsImage)
+		if (!Content.EmptyText.IsEmpty())
 		{
-			UImage* Image = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("ControlsImage"));
-			Image->SetBrushFromTexture(ControlsImage, false);
-			PageBox->SetContent(Image);
+			// ページはこのとき一度しか作らないので、名前は付けない
+			UTextBlock* EmptyBlock = MakeText(NAME_None, Content.EmptyText, Content.HintFont, Content.TextColor);
+			EmptyBlock->SetJustification(ETextJustify::Center);
+			UBorder* Center = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+			Center->SetBrushColor(FLinearColor::Transparent);
+			Center->SetHorizontalAlignment(HAlign_Center);
+			Center->SetVerticalAlignment(VAlign_Center);
+			Center->SetContent(EmptyBlock);
+			PageBox->SetContent(Center);
 		}
 		return;
 	}
@@ -125,7 +129,7 @@ void UBallPauseMenuWidget::ShowPage(int32 NewIndex)
 	// 能力の説明: 取得したときのパネルを、説明のページだけ埋め込む
 	PagePanel = CreateWidget<UBallAbilityPanelWidget>(this, UBallAbilityPanelWidget::StaticClass());
 	if (PagePanel == nullptr) return;
-	PagePanel->SetPanelData(Content.AbilityPages[PageIndex - 1]);
+	PagePanel->SetPanelData(Content.AbilityPages[PageIndex]);
 	PagePanel->SetEmbedded();
 	PageBox->SetContent(PagePanel);
 }
@@ -181,8 +185,9 @@ int32 UBallPauseMenuWidget::NativePaint(const FPaintArgs& Args, const FGeometry&
 	++Layer;
 	for (const int32 Direction : { -1, 1 })
 	{
-		const FLinearColor Color = !CanTurn(Direction) ? Content.ArrowDisabledColor
-			: (HoveredArrow == Direction ? Content.ArrowHoverColor : Content.ArrowColor);
+		// 進めない方の三角は描かない
+		if (!CanTurn(Direction)) continue;
+		const FLinearColor Color = HoveredArrow == Direction ? Content.ArrowHoverColor : Content.ArrowColor;
 		const FColor VertexColor = Color.ToFColor(true);
 
 		FVector2D P[3];
@@ -248,7 +253,7 @@ FReply UBallPauseMenuWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry
 {
 	const FVector2D MousePos = InMouseEvent.GetScreenSpacePosition();
 
-	// 三角: 押せる方ならページをめくる（灰色の方は何もしない）
+	// 三角: 進めるならページをめくる（出ていない方は何もしない）
 	const int32 Arrow = FindArrowAt(InGeometry, MousePos);
 	if (Arrow != 0)
 	{

@@ -2,6 +2,7 @@
 #include "BallAbilityHUDComponent.h"
 
 #include "BallAbilityComponent.h"
+#include "BallPauseMenuComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/Texture2D.h"
@@ -111,7 +112,7 @@ int32 UBallAbilityHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry
 		const float ColumnWidth = FMath::Max(KeyWidth, Look.IconSize);
 		const float CenterX = X + ColumnWidth * 0.5f;
 		const FLinearColor KeyColor = (Slot.bActive ? Look.ActiveColor : Look.KeyColor) * Tint;
-		const FLinearColor IconColor = (Slot.bActive ? Look.ActiveColor : Look.IconColor) * Tint;
+		const FLinearColor IconColor = (Slot.bActive ? Look.ActiveColor : (Slot.bPauseGlyph ? Look.PauseIconColor : Look.IconColor)) * Tint;
 
 		// ---- キーの枠 ----
 		const float KeyTop = Bottom - Look.KeyHeight;
@@ -150,7 +151,24 @@ int32 UBallAbilityHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry
 		}
 
 		// ---- アイコン（キーの上） ----
-		if (IconBrushes.IsValidIndex(i) && IconBrushes[i].GetResourceObject() != nullptr)
+		if (Slot.bPauseGlyph && IconBrushes.IsValidIndex(i) && IconBrushes[i].GetResourceObject() == nullptr)
+		{
+			// 画像が無いときは縦棒2本の「一時停止」記号
+			const FSlateBrush* White = FCoreStyle::Get().GetBrush("GenericWhiteBox");
+			const float IconTop = KeyTop - Look.IconKeyGap - Look.IconSize;
+			const float BarW = Look.IconSize * 0.22f;
+			const float BarH = Look.IconSize * 0.7f;
+			const float BarY = IconTop + (Look.IconSize - BarH) * 0.5f;
+			const float Gap = Look.IconSize * 0.16f;
+			for (int32 b = 0; b < 2; ++b)
+			{
+				const float BarX = CenterX - Gap * 0.5f - BarW + b * (BarW + Gap);
+				FSlateDrawElement::MakeBox(OutDrawElements, MainLayer,
+					AllottedGeometry.ToPaintGeometry(FVector2f(BarW, BarH), FSlateLayoutTransform(FVector2f(BarX, BarY))),
+					White, ESlateDrawEffect::None, IconColor);
+			}
+		}
+		else if (IconBrushes.IsValidIndex(i) && IconBrushes[i].GetResourceObject() != nullptr)
 		{
 			const FVector2f IconPos(CenterX - Look.IconSize * 0.5f, KeyTop - Look.IconKeyGap - Look.IconSize);
 			FSlateDrawElement::MakeBox(OutDrawElements, MainLayer,
@@ -207,6 +225,7 @@ FBallAbilityHUDLook UBallAbilityHUDComponent::MakeLook() const
 	Look.KeyColor = KeyColor;
 	Look.ShadowColor = ShadowColor;
 	Look.ActiveColor = ActiveColor;
+	Look.PauseIconColor = PauseIconColor;
 	Look.KeyFont = KeyFont;
 	return Look;
 }
@@ -253,6 +272,29 @@ void UBallAbilityHUDComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	}
 
 	TArray<UBallAbilityHUDWidget::FSlot> Slots;
+
+	// 一時停止の項目（常に先頭）
+	if (bShowPause)
+	{
+		if (LoadedPauseIcon == nullptr || LoadedPauseIcon != PauseIcon.Get())
+		{
+			LoadedPauseIcon = PauseIcon.IsNull() ? nullptr : PauseIcon.LoadSynchronous();
+		}
+		FKey PauseKey = EKeys::Invalid;
+		if (const UBallPauseMenuComponent* Menu = PC->FindComponentByClass<UBallPauseMenuComponent>())
+		{
+			PauseKey = FindKeyForAction(PC, Menu->GetPauseAction());
+		}
+		if (!PauseKey.IsValid()) PauseKey = FallbackPauseKey;
+
+		UBallAbilityHUDWidget::FSlot Slot;
+		Slot.Icon = LoadedPauseIcon;
+		Slot.bPauseGlyph = true;
+		Slot.bSpaceKey = (PauseKey == EKeys::SpaceBar);
+		Slot.KeyLabel = PauseKey.IsValid() ? PauseKey.GetDisplayName(false).ToString() : FString(TEXT("Esc"));
+		Slots.Add(Slot);
+	}
+
 	const APawn* Pawn = PC->GetPawn();
 	for (int32 i = 0; Pawn != nullptr && i < Entries.Num(); ++i)
 	{

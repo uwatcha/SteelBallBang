@@ -13,7 +13,6 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "Engine/LocalPlayer.h"
-#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -116,7 +115,7 @@ void UBallPauseMenuComponent::OpenMenu()
 	FBallPauseMenuContent Content;
 	Content.Title = Title;
 	Content.Hint = Hint;
-	Content.ControlsImage = ControlsImage;
+	Content.EmptyText = EmptyText;
 	Content.MinDisplaySeconds = MinDisplaySeconds;
 	Content.PageSize = PageSize;
 	Content.ArrowSize = ArrowSize;
@@ -127,7 +126,6 @@ void UBallPauseMenuComponent::OpenMenu()
 	Content.TextColor = TextColor;
 	Content.ArrowColor = ArrowColor;
 	Content.ArrowHoverColor = ArrowHoverColor;
-	Content.ArrowDisabledColor = ArrowDisabledColor;
 
 	// Pause Action のキーでも閉じられるようにする（Esc はウィジェット側で常に閉じる）
 	if (Input && PauseAction)
