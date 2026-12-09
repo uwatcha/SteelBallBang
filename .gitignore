@@ -28,3 +28,7 @@ Saved/
 
 # Temporary files from FUSE / network mounts
 .fuse_hidden*
+
+# Mac専用 / Python（2026-12-09 追加）
+*.xcworkspace/
+__pycache__/
