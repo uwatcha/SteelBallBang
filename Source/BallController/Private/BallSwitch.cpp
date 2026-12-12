@@ -136,6 +136,11 @@ void ABallSwitch::OnConstruction(const FTransform& Transform)
 
 void ABallSwitch::BuildLook()
 {
+	// [Claude 12/12] 板と押される範囲の広さを PlateSize に合わせる（Cube は 100cm。厚みと高さはそのまま）
+	const FVector2D SizeRatio = PlateSize / 100.0;
+	PlateMesh->SetRelativeScale3D(FVector(SizeRatio.X, SizeRatio.Y, PlateMesh->GetRelativeScale3D().Z));
+	PressArea->SetRelativeScale3D(FVector(SizeRatio.X, SizeRatio.Y, 1.0));
+
 	// 板の大きさ（メッシュの大きさ × スケール）
 	const UStaticMesh* PlateStatic = PlateMesh->GetStaticMesh();
 	const FVector MeshHalf = PlateStatic ? FVector(PlateStatic->GetBounds().BoxExtent) : FVector(50.f);
@@ -175,8 +180,11 @@ void ABallSwitch::BuildLook()
 			Out[2] = C + FVector(HalfX, HalfY, Z);
 			Out[3] = C + FVector(-HalfX, HalfY, Z);
 		};
-		const float OuterTopX = PlateHalf.X * BaseTopScale;
-		const float OuterTopY = PlateHalf.Y * BaseTopScale;
+		// [Claude 12/12] 張り出す幅は、一辺 100cm の板を基準に cm で決める（板を大きくしても太らない）
+		const float TopMargin = 50.f * (BaseTopScale - 1.f);
+		const float BottomMargin = 50.f * (BaseBottomScale - 1.f);
+		const float OuterTopX = PlateHalf.X + TopMargin;
+		const float OuterTopY = PlateHalf.Y + TopMargin;
 		// 凹みの底と縁での開口部（縁の外側より少し内側に収める）
 		const float FloorX = FMath::Min(PlateHalf.X + GrooveWidth, OuterTopX - 0.5f);
 		const float FloorY = FMath::Min(PlateHalf.Y + GrooveWidth, OuterTopY - 0.5f);
@@ -184,7 +192,7 @@ void ABallSwitch::BuildLook()
 		const float OpenY = FMath::Min(FloorY + RecessBevel, OuterTopY - 0.5f);
 
 		FVector Bottom[4], OuterTop[4], Open[4], Floor[4];
-		MakeRing(PlateHalf.X * BaseBottomScale, PlateHalf.Y * BaseBottomScale, 0.f, Bottom);
+		MakeRing(PlateHalf.X + BottomMargin, PlateHalf.Y + BottomMargin, 0.f, Bottom);
 		MakeRing(OuterTopX, OuterTopY, BaseHeight, OuterTop);
 		MakeRing(OpenX, OpenY, BaseHeight, Open);
 		MakeRing(FloorX, FloorY, FloorZ, Floor);

@@ -145,6 +145,12 @@ protected:
 
 	// ===== 見た目（当たり判定は変わらない。Hit のときだけ、板の当たり判定も板と一緒に上がる） =====
 
+	// [Claude 12/12] スイッチ（板）の大きさ (cm)。X・Y を別々に決められる。大きさを変えるときは、
+	// Transform の Scale ではなくこの値を使う。溝の幅・高さ・金具の大きさ・台座の張り出し幅は cm のまま変わらない。
+	// 押される範囲（PressArea）の広さも一緒に変わる
+	UPROPERTY(EditAnywhere, Category="Switch|Look", meta=(ClampMin="10.0", Units="cm"))
+	FVector2D PlateSize = FVector2D(100.0, 100.0);
+
 	// 台座の高さ (cm)（床から縁の上面まで）。0 なら台座なし（今までどおり床に置く）
 	UPROPERTY(EditAnywhere, Category="Switch|Look", meta=(ClampMin="0.0", Units="cm"))
 	float BaseHeight = 8.f;
@@ -153,11 +159,11 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Switch|Look", meta=(ClampMin="0.0", Units="cm"))
 	float PlateThickness = 0.f;
 
-	// 土台の下の面の大きさ（板の大きさを 1 とした倍率）
+	// 土台の下の面の大きさ（一辺 100cm の板を 1 とした倍率。板を大きくしても、張り出す幅 (cm) は変わらない）
 	UPROPERTY(EditAnywhere, Category="Switch|Look", meta=(ClampMin="0.1"))
 	float BaseBottomScale = 1.35f;
 
-	// 台座の上の面（縁の外側）の大きさ（板の大きさを 1 とした倍率）
+	// 台座の上の面（縁の外側）の大きさ（一辺 100cm の板を 1 とした倍率。板を大きくしても、縁の幅 (cm) は変わらない）
 	UPROPERTY(EditAnywhere, Category="Switch|Look", meta=(ClampMin="0.1"))
 	float BaseTopScale = 1.25f;
 
