@@ -4,6 +4,7 @@
 #include "BallDebug.h" // [Claude] 画面のデバッグ表示を sbb.Debug で出し分ける
 
 #include "ABallGameMode.h"
+#include "SteelBallPawn.h" // [Claude 12/12] 死んだ鉄球を無視する
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -32,6 +33,8 @@ void ABallCheckpoint::Tick(float DeltaSeconds)
 
 	const APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
 	if (Pawn == nullptr) return;
+	// [Claude 12/12] 死んで飛んでいく鉄球が別の部屋の箱を通っても、チェックポイントを書き換えない
+	if (const ASteelBallPawn* Ball = Cast<ASteelBallPawn>(Pawn); Ball && Ball->IsDead()) return;
 
 	ABallGameMode* GameMode = GetWorld()->GetAuthGameMode<ABallGameMode>();
 	if (GameMode == nullptr || GameMode->GetCurrentCheckpoint() == this) return;

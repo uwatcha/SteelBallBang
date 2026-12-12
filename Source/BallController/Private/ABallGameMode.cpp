@@ -85,11 +85,30 @@ bool ABallGameMode::RespawnPlayer(AController* Controller)
 	{
 		const APlayerStart* Spot = CurrentCheckpoint.Get();
 		const FString Name = Spot ? Spot->PlayerStartTag.ToString() : TEXT("(最初の PlayerStart)");
-		SB_LOG(LogTemp, Error, TEXT("RespawnPlayer: %s の位置が物に埋まっていて、鉄球を出せませんでした"), *Name);
+		SB_LOG(LogTemp, Error, TEXT("RespawnPlayer: %s の位置が物に埋まっていて、鉄球を出せませんでした（再試行 %d 回目）"), *Name, RespawnRetryCount);
 		SB_SCREEN_MSG(10.f, FColor::Red,
 			FString::Printf(TEXT("Respawn failed: Checkpoint %s is inside something. Move it (Checkpoint Position)."), *Name));
+		// [Claude 12/12] 固まらないよう再試行する。3回失敗したら最初の PlayerStart で復活させる
+		++RespawnRetryCount;
+		if (RespawnRetryCount > 3 && CurrentCheckpoint.Get() != nullptr)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("RespawnPlayer: 3回失敗したので、最初の PlayerStart で復活させます"));
+			CurrentCheckpoint = nullptr;
+			RespawnRetryCount = 0;
+		}
+		else if (RespawnRetryCount > 6) { RespawnRetryCount = 0; return false; }
+		TWeakObjectPtr<AController> WeakController = Controller;
+		GetWorldTimerManager().SetTimer(RespawnRetryTimer, FTimerDelegate::CreateWeakLambda(this, [this, WeakController]()
+		{
+			if (AController* C = WeakController.Get()) RespawnPlayer(C);
+		}), 0.5f, false);
 		return false;
 	}
+	RespawnRetryCount = 0;
+	// [Claude 12/12] 復活先の記録（UE_LOG。Development のパッケージでは出る。Shipping では出ない）
+	UE_LOG(LogTemp, Display, TEXT("RespawnPlayer: 復活しました checkpoint=%s pos=%s"),
+		CurrentCheckpoint.Get() ? *CurrentCheckpoint->PlayerStartTag.ToString() : TEXT("(none)"),
+		*Controller->GetPawn()->GetActorLocation().ToString());
 	// [Claude] 復活したことを、元に戻したいギミックに知らせる
 	OnPlayerRespawned.Broadcast(Controller);
 	return true;
@@ -101,6 +120,7 @@ APlayerStart* ABallGameMode::GetCurrentCheckpoint() const { return CurrentCheckp
 void ABallGameMode::SetCurrentCheckpoint(APlayerStart* Checkpoint)
 {
 	const bool bChanged = CurrentCheckpoint.Get() != Checkpoint;
+	if (bChanged) UE_LOG(LogTemp, Display, TEXT("SetCurrentCheckpoint: %s -> %s"), CurrentCheckpoint.Get() ? *CurrentCheckpoint->PlayerStartTag.ToString() : TEXT("(none)"), Checkpoint ? *Checkpoint->PlayerStartTag.ToString() : TEXT("(none)")); // [Claude 12/12]
 	CurrentCheckpoint = Checkpoint;
 	if (bChanged && Checkpoint != nullptr) OnCheckpointChanged.Broadcast(Checkpoint);
 }

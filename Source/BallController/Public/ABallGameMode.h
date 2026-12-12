@@ -115,4 +115,7 @@ private:
 
 	// [Claude] RequestRespawn のタイマー
 	FTimerHandle RespawnTimer;
+	// [Claude 12/12] 鉄球を出せなかったときの再試行
+	FTimerHandle RespawnRetryTimer;
+	int32 RespawnRetryCount = 0;
 };
