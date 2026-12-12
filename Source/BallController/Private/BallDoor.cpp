@@ -208,6 +208,17 @@ void ABallDoor::EvaluateSwitches()
 	}
 }
 
+// [Claude 12/12]
+void ABallDoor::SetOpenRequested(bool bOpen)
+{
+	if (bOpen != bOpenRequested)
+	{
+		bOpenRequested = bOpen;
+		OpenRequestedTime = 0.f;
+		SB_LOG(LogTemp, Log, TEXT("%s open=%d (SetOpenRequested)"), *GetName(), bOpenRequested);
+	}
+}
+
 void ABallDoor::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);

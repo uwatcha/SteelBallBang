@@ -41,6 +41,11 @@ public:
 	// Width = 壁に沿った幅（ローカル Y）、Height = 高さ、Thickness = 厚さ（ローカル X）
 	virtual void FitSize(float Width, float Height, float Thickness) override;
 
+	// [Claude 12/12] Trigger Box などから扉を直接開け閉めする（レベルブループリントから呼ぶ）。
+	// true = 開く（沈む）/ false = 閉じる。スイッチ連動の判定とは別に、状態を直接上書きする
+	UFUNCTION(BlueprintCallable, Category="Door")
+	void SetOpenRequested(bool bOpen);
+
 	// [Claude 12/2] 沈んだ扉が入るので、穴の下の壁は作らない
 	virtual bool NeedsSpaceBelow() const override { return true; }
 
