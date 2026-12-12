@@ -30,9 +30,17 @@ struct FBallTitleScreenData
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Logo")
 	FVector2D LogoMaxSize = FVector2D(1100.0, 420.0);
 
-	// スタートボタンの文字
+	// 新規開始ボタンの文字（セーブがあっても、押すと最初から始める）
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Start")
-	FText StartText = NSLOCTEXT("BallTitle", "DefaultStart", "GAME START");
+	FText StartText = NSLOCTEXT("BallTitle", "DefaultStart", "New Game");
+
+	// [12/12] セーブがあるときだけ New Game の右に出る、続きから始めるボタンの文字。大きさ・色・フォントは New Game と同じ
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Start")
+	FText ContinueText = NSLOCTEXT("BallTitle", "DefaultContinue", "Continue");
+
+	// [12/12] New Game と Continue の間の余白
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Start", meta=(ClampMin="0.0"))
+	float ButtonGap = 40.f;
 
 	// スタートボタンの大きさ
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Start")
@@ -65,6 +73,14 @@ struct FBallTitleScreenData
 	// 案内の画像の高さ（横幅は縦横比から決まる）
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Hint")
 	float HintImageHeight = 200.f;
+
+	// 案内の画像の上の余白
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Hint")
+	float HintTopMargin = 80.f;
+
+	// 案内の文字の上の余白（画像があるとき）。画像がないときは Hint Top Margin を使う
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Hint")
+	float HintTextTopMargin = 20.f;
 
 	// 下に出す案内の文字。空なら出さない
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Hint", meta=(MultiLine=true))
@@ -99,6 +115,7 @@ struct FBallTitleScreenData
 };
 
 DECLARE_MULTICAST_DELEGATE(FOnBallTitleStart);
+DECLARE_MULTICAST_DELEGATE(FOnBallTitleContinue); // [12/12]
 
 UCLASS()
 class BALLCONTROLLER_API UBallTitleWidget : public UUserWidget
@@ -111,6 +128,15 @@ public:
 
 	// GAME START が押されたときの通知（BallTitleGameMode がレベルを開く）
 	FOnBallTitleStart OnStart;
+
+	// [12/12] Continue が押されたときの通知
+	FOnBallTitleContinue OnContinue;
+
+	// [12/12] セーブがあるか。true のときだけ Continue を出す（AddToViewport の前に呼ぶ）
+	void SetHasSave(bool bInHasSave) { bHasSave = bInHasSave; }
+
+	// [12/12] 最初にフォーカスを当てるボタン（Continue があれば Continue、なければ New Game）
+	UButton* GetFocusButton() const { return ContinueButton ? ContinueButton : StartButton; }
 
 	// 背景を残して、ロゴ・ボタン・案内を Duration 秒かけて透明にする
 	void FadeOutContent(float Duration) { FadeDuration = Duration; FadeElapsed = 0.f; }
@@ -129,6 +155,11 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UButton> StartButton;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UButton> ContinueButton;
+
+	bool bHasSave = false;
+
 	bool bStarted = false;
 
 	// FadeOutContent の進み具合（FadeDuration が 0 の間は何もしない）
@@ -139,6 +170,9 @@ private:
 
 	UFUNCTION()
 	void HandleStartClicked();
+
+	UFUNCTION()
+	void HandleContinueClicked();
 
 	// Close: ゲームを終了する（PIE ではプレイを止める）
 	UFUNCTION()

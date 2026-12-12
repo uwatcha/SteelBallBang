@@ -2,6 +2,7 @@
 // Esc で開くポーズ画面。
 
 #include "BallPauseMenuWidget.h"
+#include "BallSaveSubsystem.h" // [Claude 12/12]
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -327,6 +328,7 @@ FReply UBallPauseMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const 
 void UBallPauseMenuWidget::HandleQuitClicked()
 {
 	if (Content.TitleLevel.IsNull()) return;
+	UBallSaveSubsystem::AutoSave(this); // [Claude 12/12] Save and Quit: 保存してからタイトルへ
 	// 一時停止と入力モードを戻してからレベルを切り替える
 	if (APlayerController* PC = GetOwningPlayer())
 	{

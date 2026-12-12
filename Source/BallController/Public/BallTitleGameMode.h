@@ -30,6 +30,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Fade", meta=(ClampMin="0.0", Units="s"))
 	float FadeTime = 0.8f;
 
+	// [Claude 12/12] New Game / Continue を押したあと、右下に出す表示
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Loading")
+	TSubclassOf<UUserWidget> LoadingWidgetClass;
+
 	// 使うウィジェットのクラス。ふつうはこのままでよい（UBallTitleWidget を親にした WBP に差し替えることもできる）
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Advanced")
 	TSubclassOf<UBallTitleWidget> WidgetClass;
@@ -38,6 +42,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Title")
 	void StartGame();
 
+	// [12/12] Continue を押したのと同じ。セーブを読んで続きから始める
+	UFUNCTION(BlueprintCallable, Category="Title")
+	void ContinueGame();
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -45,6 +53,13 @@ private:
 	void OpenGameLevel();
 	FTimerHandle OpenLevelTimer;
 	bool bStarting = false;
+	void BeginLevelChange(); // [12/12] 共通: 画面を消してからレベルを開く
+
+	// [Claude 12/12] 画面が消え終わり、レベルの先読みも終わったら開く
+	bool bFadeDone = false;
+	bool bPreloadDone = false;
+	void OnFadeDone();
+	void TryOpenGameLevel();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UBallTitleWidget> TitleWidget;

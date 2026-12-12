@@ -14,6 +14,9 @@
 #include "GameFramework/DamageType.h"   // [Claude]
 #include "Sound/SoundBase.h"             // [Claude 12/6]
 #include "Camera/PlayerCameraManager.h" // [Claude 12/7]
+#include "BallSaveSubsystem.h"           // [Claude 12/12]
+#include "BallLoadingWidget.h"           // [Claude 12/12]
+#include "Blueprint/UserWidget.h"        // [Claude 12/12]
 
 class ASteelBallPawn;
 
@@ -21,16 +24,50 @@ class ASteelBallPawn;
 ABallGameMode::ABallGameMode()
 {
 	PrimaryActorTick.bCanEverTick = true; // [Claude] 鉄球の生存範囲を調べる
+	LoadingWidgetClass = UBallLoadingWidget::StaticClass(); // [Claude 12/12]
 }
 
 // [Claude 12/7]
 void ABallGameMode::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// [Claude 12/12] タイトルの Continue から来たときは、全アクターの BeginPlay が終わった次のフレームでセーブを反映して、
+	// 保存したチェックポイントで鉄球を出し直す
+	if (UBallSaveSubsystem* SaveSystem = UBallSaveSubsystem::Get(this))
+	{
+		if (SaveSystem->ConsumeContinue())
+		{
+			GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this]()
+			{
+				UBallSaveSubsystem* S = UBallSaveSubsystem::Get(this);
+				if (!S) return;
+				if (S->LoadAndApply(this))
+				{
+					if (AController* PC = UGameplayStatics::GetPlayerController(this, 0)) RespawnPlayer(PC);
+				}
+				S->EndRestore();
+			}));
+		}
+	}
+
 	if (FadeInTime <= 0.f) return;
 
 	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
 	if (!PC || !PC->PlayerCameraManager) return;
+
+	// [Claude 12/12] タイトルから来たときは、明るくなり始めるまで Loading を出す
+	UBallSaveSubsystem* Loader = UBallSaveSubsystem::Get(this);
+	if (Loader) Loader->PreloadedLevel = nullptr; // [Claude 12/12] 先読みの参照を放す
+	if (Loader && Loader->ConsumeLoadingScreen() && LoadingWidgetClass)
+	{
+		LoadingWidget = CreateWidget<UUserWidget>(PC, LoadingWidgetClass);
+		if (LoadingWidget)
+		{
+			LoadingWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
+			LoadingWidget->AddToViewport(100);
+		}
+	}
 
 	// まず真っ暗にしてから、少し待って晴らす
 	PC->PlayerCameraManager->SetManualCameraFade(1.f, FadeInColor, false);
@@ -47,6 +84,12 @@ void ABallGameMode::BeginPlay()
 // [Claude 12/7]
 void ABallGameMode::StartFadeIn()
 {
+	// [Claude 12/12] 明るくなり始めるので Loading を消す
+	if (LoadingWidget)
+	{
+		LoadingWidget->RemoveFromParent();
+		LoadingWidget = nullptr;
+	}
 	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
 	if (PC && PC->PlayerCameraManager)
 	{
@@ -111,6 +154,7 @@ bool ABallGameMode::RespawnPlayer(AController* Controller)
 		*Controller->GetPawn()->GetActorLocation().ToString());
 	// [Claude] 復活したことを、元に戻したいギミックに知らせる
 	OnPlayerRespawned.Broadcast(Controller);
+	UBallSaveSubsystem::AutoSave(this); // [Claude 12/12] 復活のたびに自動保存
 	return true;
 }
 
@@ -122,7 +166,11 @@ void ABallGameMode::SetCurrentCheckpoint(APlayerStart* Checkpoint)
 	const bool bChanged = CurrentCheckpoint.Get() != Checkpoint;
 	if (bChanged) UE_LOG(LogTemp, Display, TEXT("SetCurrentCheckpoint: %s -> %s"), CurrentCheckpoint.Get() ? *CurrentCheckpoint->PlayerStartTag.ToString() : TEXT("(none)"), Checkpoint ? *Checkpoint->PlayerStartTag.ToString() : TEXT("(none)")); // [Claude 12/12]
 	CurrentCheckpoint = Checkpoint;
-	if (bChanged && Checkpoint != nullptr) OnCheckpointChanged.Broadcast(Checkpoint);
+	if (bChanged && Checkpoint != nullptr)
+	{
+		OnCheckpointChanged.Broadcast(Checkpoint);
+		UBallSaveSubsystem::AutoSave(this); // [Claude 12/12] チェックポイント更新で自動保存
+	}
 }
 
 // [Claude 12/6]

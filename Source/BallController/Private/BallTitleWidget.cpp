@@ -6,6 +6,8 @@
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
 #include "Components/ScaleBox.h"
 #include "Components/SizeBox.h"
@@ -90,7 +92,8 @@ void UBallTitleWidget::BuildLayout()
 		S->SetPadding(FMargin(0.f, 0.f, 0.f, 90.f));
 	}
 
-	// 中: GAME START ボタン
+	// 中: New Game ボタン（セーブがあれば右に Continue。2つ並べたまとまりを画面の中央に揃える）
+	UHorizontalBox* ButtonRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("ButtonRow"));
 	USizeBox* StartBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("StartBox"));
 	StartBox->SetWidthOverride(Data.StartButtonSize.X);
 	StartBox->SetHeightOverride(Data.StartButtonSize.Y);
@@ -107,7 +110,34 @@ void UBallTitleWidget::BuildLayout()
 	StartTextBlock->SetJustification(ETextJustify::Center);
 	StartButton->SetContent(StartTextBlock);
 
-	if (UVerticalBoxSlot* S = Column->AddChildToVerticalBox(StartBox))
+	if (UHorizontalBoxSlot* S = ButtonRow->AddChildToHorizontalBox(StartBox))
+	{
+		S->SetVerticalAlignment(VAlign_Center);
+	}
+
+	if (bHasSave)
+	{
+		USizeBox* ContinueBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("ContinueBox"));
+		ContinueBox->SetWidthOverride(Data.StartButtonSize.X);
+		ContinueBox->SetHeightOverride(Data.StartButtonSize.Y);
+		ContinueButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("ContinueButton"));
+		ContinueButton->SetBackgroundColor(Data.StartButtonColor);
+		ContinueButton->OnClicked.AddDynamic(this, &UBallTitleWidget::HandleContinueClicked);
+		ContinueBox->SetContent(ContinueButton);
+		UTextBlock* ContinueTextBlock = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("ContinueText"));
+		ContinueTextBlock->SetText(Data.ContinueText);
+		ContinueTextBlock->SetFont(Data.StartFont);
+		ContinueTextBlock->SetColorAndOpacity(FSlateColor(Data.StartTextColor));
+		ContinueTextBlock->SetJustification(ETextJustify::Center);
+		ContinueButton->SetContent(ContinueTextBlock);
+		if (UHorizontalBoxSlot* S = ButtonRow->AddChildToHorizontalBox(ContinueBox))
+		{
+			S->SetPadding(FMargin(Data.ButtonGap, 0.f, 0.f, 0.f));
+			S->SetVerticalAlignment(VAlign_Center);
+		}
+	}
+
+	if (UVerticalBoxSlot* S = Column->AddChildToVerticalBox(ButtonRow))
 	{
 		S->SetHorizontalAlignment(HAlign_Center);
 	}
@@ -142,7 +172,7 @@ void UBallTitleWidget::BuildLayout()
 		if (UVerticalBoxSlot* S = Column->AddChildToVerticalBox(HintImageWidget))
 		{
 			S->SetHorizontalAlignment(HAlign_Center);
-			S->SetPadding(FMargin(0.f, 80.f, 0.f, 0.f));
+			S->SetPadding(FMargin(0.f, Data.HintTopMargin, 0.f, 0.f));
 		}
 	}
 	if (!Data.HintText.IsEmpty())
@@ -155,7 +185,7 @@ void UBallTitleWidget::BuildLayout()
 		if (UVerticalBoxSlot* S = Column->AddChildToVerticalBox(HintTextBlock))
 		{
 			S->SetHorizontalAlignment(HAlign_Center);
-			S->SetPadding(FMargin(0.f, Data.HintImage ? 20.f : 80.f, 0.f, 0.f));
+			S->SetPadding(FMargin(0.f, Data.HintImage ? Data.HintTextTopMargin : Data.HintTopMargin, 0.f, 0.f));
 		}
 	}
 }
@@ -182,6 +212,13 @@ void UBallTitleWidget::HandleStartClicked()
 	if (bStarted) return;
 	bStarted = true;
 	OnStart.Broadcast();
+}
+
+void UBallTitleWidget::HandleContinueClicked()
+{
+	if (bStarted) return;
+	bStarted = true;
+	OnContinue.Broadcast();
 }
 
 void UBallTitleWidget::HandleCloseClicked()

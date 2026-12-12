@@ -113,7 +113,7 @@ private:
 
 	// 右上のボタンの文字。押すとタイトル画面に戻る。空ならボタンを出さない
 	UPROPERTY(EditAnywhere, Category="PauseMenu|Quit")
-	FText QuitText = NSLOCTEXT("BallPauseMenu", "DefaultQuit", "Game Quit");
+	FText QuitText = NSLOCTEXT("BallPauseMenu", "DefaultQuit", "Save and Quit");
 
 	// 押したときに開くレベル（タイトル画面）
 	UPROPERTY(EditAnywhere, Category="PauseMenu|Quit")
@@ -121,7 +121,7 @@ private:
 
 	// ボタンの大きさ
 	UPROPERTY(EditAnywhere, Category="PauseMenu|Quit")
-	FVector2D QuitButtonSize = FVector2D(240.0, 64.0);
+	FVector2D QuitButtonSize = FVector2D(300.0, 64.0);
 
 	// 画面の右上の角からの余白
 	UPROPERTY(EditAnywhere, Category="PauseMenu|Quit", meta=(ClampMin="0"))

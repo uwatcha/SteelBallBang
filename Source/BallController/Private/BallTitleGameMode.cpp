@@ -9,6 +9,9 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "BallLog.h"
+#include "BallSaveSubsystem.h" // [Claude 12/12]
+#include "BallLoadingWidget.h" // [Claude 12/12]
+#include "UObject/UObjectGlobals.h" // [Claude 12/12] LoadPackageAsync
 
 ABallTitleGameMode::ABallTitleGameMode()
 {
@@ -16,6 +19,7 @@ ABallTitleGameMode::ABallTitleGameMode()
 	DefaultPawnClass = nullptr;
 	PlayerControllerClass = APlayerController::StaticClass();
 	WidgetClass = UBallTitleWidget::StaticClass();
+	LoadingWidgetClass = UBallLoadingWidget::StaticClass(); // [Claude 12/12]
 	GameLevel = TSoftObjectPtr<UWorld>(FSoftObjectPath(TEXT("/Game/Maps/Lvl_ThirdPerson.Lvl_ThirdPerson")));
 }
 
@@ -30,13 +34,17 @@ void ABallTitleGameMode::BeginPlay()
 	if (!TitleWidget) return;
 
 	TitleWidget->SetScreenData(Screen);
+	// [Claude 12/12] セーブがあるときだけ Continue を出す
+	const UBallSaveSubsystem* SaveSystem = UBallSaveSubsystem::Get(this);
+	TitleWidget->SetHasSave(SaveSystem && SaveSystem->HasSave());
 	TitleWidget->OnStart.AddUObject(this, &ABallTitleGameMode::StartGame);
+	TitleWidget->OnContinue.AddUObject(this, &ABallTitleGameMode::ContinueGame);
 	TitleWidget->AddToViewport();
 
 	// マウス（トラックパッド）でボタンを押せるようにする。Enter / Space でも押せるようにボタンにフォーカスを当てる
 	PC->bShowMouseCursor = true;
 	FInputModeUIOnly Mode;
-	if (UButton* Button = TitleWidget->GetStartButton())
+	if (UButton* Button = TitleWidget->GetFocusButton())
 	{
 		Mode.SetWidgetToFocus(Button->TakeWidget());
 	}
@@ -46,6 +54,22 @@ void ABallTitleGameMode::BeginPlay()
 
 void ABallTitleGameMode::StartGame()
 {
+	if (bStarting) return;
+	// [Claude 12/12] New Game: セーブを消して最初から
+	if (UBallSaveSubsystem* SaveSystem = UBallSaveSubsystem::Get(this)) SaveSystem->NewGame();
+	BeginLevelChange();
+}
+
+// [Claude 12/12]
+void ABallTitleGameMode::ContinueGame()
+{
+	if (bStarting) return;
+	if (UBallSaveSubsystem* SaveSystem = UBallSaveSubsystem::Get(this)) SaveSystem->RequestContinue();
+	BeginLevelChange();
+}
+
+void ABallTitleGameMode::BeginLevelChange()
+{
 	if (GameLevel.IsNull())
 	{
 		SB_LOG(LogTemp, Warning, TEXT("GameLevel が設定されていません"));
@@ -54,12 +78,50 @@ void ABallTitleGameMode::StartGame()
 	if (bStarting) return; // 連打対策
 	bStarting = true;
 
+	// [Claude 12/12] 右下に Loading を出す。本編側でも、明るくなり始めるまで出し続ける
+	if (UBallSaveSubsystem* SaveSystem = UBallSaveSubsystem::Get(this)) SaveSystem->RequestLoadingScreen();
+	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
+	if (PC && LoadingWidgetClass)
+	{
+		if (UUserWidget* Loading = CreateWidget<UUserWidget>(PC, LoadingWidgetClass))
+		{
+			Loading->SetVisibility(ESlateVisibility::HitTestInvisible);
+			Loading->AddToViewport(100);
+		}
+	}
+
 	// ロゴやボタンだけを消して、背景（黒）だけを残してから切り替える。黒は本編側の開始時に晴らす
 	if (TitleWidget && FadeTime > 0.f)
 	{
 		TitleWidget->FadeOutContent(FadeTime);
 	}
-	GetWorldTimerManager().SetTimer(OpenLevelTimer, this, &ABallTitleGameMode::OpenGameLevel, FMath::Max(FadeTime, 0.01f), false);
+	GetWorldTimerManager().SetTimer(OpenLevelTimer, this, &ABallTitleGameMode::OnFadeDone, FMath::Max(FadeTime, 0.01f), false);
+
+	// [Claude 12/12] レベルを裏で読み込む（非同期）。読み込み中も画面は更新され、重い処理のときだけ円が止まる
+	LoadPackageAsync(GameLevel.ToSoftObjectPath().GetLongPackageName(), FLoadPackageAsyncDelegate::CreateWeakLambda(this,
+		[this](const FName&, UPackage* Package, EAsyncLoadingResult::Type)
+		{
+			// 失敗しても、このあとの Open Level が普通に読み込むので、先へ進む
+			if (UBallSaveSubsystem* SaveSystem = UBallSaveSubsystem::Get(this))
+			{
+				SaveSystem->PreloadedLevel = Package ? UWorld::FindWorldInPackage(Package) : nullptr;
+			}
+			bPreloadDone = true;
+			TryOpenGameLevel();
+		}));
+}
+
+// [Claude 12/12]
+void ABallTitleGameMode::OnFadeDone()
+{
+	bFadeDone = true;
+	TryOpenGameLevel();
+}
+
+// [Claude 12/12]
+void ABallTitleGameMode::TryOpenGameLevel()
+{
+	if (bFadeDone && bPreloadDone) OpenGameLevel();
 }
 
 void ABallTitleGameMode::OpenGameLevel()

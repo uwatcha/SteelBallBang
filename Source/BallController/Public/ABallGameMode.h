@@ -92,6 +92,13 @@ protected:
 	UPROPERTY(EditAnywhere, Category="FadeIn")
 	FLinearColor FadeInColor = FLinearColor::Black;
 
+	// [Claude 12/12] タイトルから始めたとき、明るくなり始めるまで右下に出す表示
+	UPROPERTY(EditAnywhere, Category="FadeIn")
+	TSubclassOf<class UUserWidget> LoadingWidgetClass;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UUserWidget> LoadingWidget;
+
 	// [Claude] 最初に出てくる場所を選ぶ。標準ではすべての PlayerStart（チェックポイントも含む）からランダムに選ぶので、
 	// 今のチェックポイントがあればそこを、なければチェックポイントではない普通の PlayerStart を返す
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
