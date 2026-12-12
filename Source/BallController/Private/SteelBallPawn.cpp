@@ -9,6 +9,7 @@
 #include "Components/SphereComponent.h"
 #include "PhysicalMaterials/PhysicalMaterial.h" // [Claude] SwitchDamp の DampPhysMaterial
 #include "Components/StaticMeshComponent.h" // [Claude] ApplyBallSize
+#include "Engine/StaticMesh.h" // [Claude] ApplyBallSize（単独コンパイルでも通るように）
 #include "GameFramework/SpringArmComponent.h" // [Claude] ApplyCameraArmLength
 #include "Camera/CameraComponent.h" // [Claude] Die のカメラ
 
@@ -170,6 +171,9 @@ void ASteelBallPawn::ApplyTuningData()
 	DampType = TuningData->DampType;
 	DampPhysMaterial = TuningData->DampPhysMaterial; // [Claude]
 	GroundCheckMargin = TuningData->GroundCheckMargin; // [Claude]
+	bSuppressLandingBounce = TuningData->bSuppressLandingBounce; // [Claude 12/12]
+	LandingBounceMinFallSpeed = TuningData->LandingBounceMinFallSpeed; // [Claude 12/12]
+	LandingBounceSpeed = TuningData->LandingBounceSpeed; // [Claude 12/12]
 	MaxGroundAngle = TuningData->MaxGroundAngle; // [Claude]
 	GravityZ = TuningData->GravityZ; // [Claude]
 	DeathCameraTurnSpeed = TuningData->DeathCameraTurnSpeed; // [Claude]
@@ -237,6 +241,7 @@ void ASteelBallPawn::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 	
 	ApplyGravity(); // [Claude]
+	SuppressLandingBounce(DeltaTime); // [Claude 12/12]
 	UpdateDeathCamera(DeltaTime); // [Claude]
 	
 #if WITH_EDITOR
@@ -384,6 +389,27 @@ bool ASteelBallPawn::IsGrounded() const
 	// 平らな床では今までの「真下の線」と同じ結果になり、坂でも同じ感覚になる
 	const float Gap = FVector::DotProduct(Center - Hit.ImpactPoint, Hit.ImpactNormal) - Radius;
 	return Gap <= GroundCheckMargin;
+}
+
+// [Claude 12/12] 高速で着地した時の弾みを消す。Tick（物理の前）で呼ばれるので、読む速度は前のフレームの物理の結果
+// 速い落下を見たら 0.2 秒覚えておき、その間に上向きになったら上向きの速度を LandingBounceSpeed にする
+// 着地で数フレームかけて減速したり、もう床から浮いていたりしても効くように、接地の判定はしない
+void ASteelBallPawn::SuppressLandingBounce(float DeltaTime)
+{
+	if (SphereMesh == nullptr || !SphereMesh->IsSimulatingPhysics()) return;
+	FVector Velocity = SphereMesh->GetPhysicsLinearVelocity();
+	
+	BounceWatchRemaining = FMath::Max(BounceWatchRemaining - DeltaTime, 0.f);
+	if (PrevVelocityZ < -LandingBounceMinFallSpeed) BounceWatchRemaining = 0.2f;
+	
+	if (bSuppressLandingBounce && !bIsDead && BounceWatchRemaining > 0.f && Velocity.Z > 0.f)
+	{
+		SB_LOG(LogTemp, Display, TEXT("Landing bounce: %.0f -> %.0f cm/s"), Velocity.Z, LandingBounceSpeed);
+		Velocity.Z = LandingBounceSpeed;
+		SphereMesh->SetPhysicsLinearVelocity(Velocity);
+		BounceWatchRemaining = 0.f;
+	}
+	PrevVelocityZ = Velocity.Z;
 }
 
 // [Claude] ApplyGravity() は Claude が実装

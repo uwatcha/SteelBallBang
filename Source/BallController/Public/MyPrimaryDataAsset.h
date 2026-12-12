@@ -105,6 +105,20 @@ public:
 	// 大きくすると、崖から少し踏み外した時や小さく跳ねた時も「接地中」のままになり、操作が効く
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="SteelBall|Movement", meta=(UIMin=0, ClampMin=0, UIMax=500, ClampMax=500, Units="cm"))
 	float GroundCheckMargin = 5.f;
+
+	// [Claude 12/12] 高いところから落ちて着地した時の「弾み」を消す。Physical Material で Restitution を 0 にしても、
+	// 高速で床にめり込んだ時の押し戻しで跳ねるため、着地の瞬間に上向きの速度だけを LandingBounceSpeed にする（横の速度はそのまま）
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="SteelBall|Movement")
+	bool bSuppressLandingBounce = true;
+
+	// [Claude 12/12] 高いところから着地した時の、弾む上向きの速さ (cm/s)。0 なら弾まない
+	// 弾む高さは、およそ 速さ×速さ ÷ (2×重力の大きさ)。重力 980 なら 300 で約 46cm、500 で約 128cm
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="SteelBall|Movement", meta=(EditCondition="bSuppressLandingBounce", ClampMin=0, Units="cm/s"))
+	float LandingBounceSpeed = 300.f;
+
+	// [Claude 12/12] 前のフレームの落下の速さがこれ以上の時だけ、着地の弾みを消す (cm/s)。小さくするとバンパーなどの弾みも消えるので注意
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="SteelBall|Movement", meta=(EditCondition="bSuppressLandingBounce", ClampMin=0, Units="cm/s"))
+	float LandingBounceMinFallSpeed = 3000.f;
 	
 	// [Claude] 接地とみなす床の最大の傾き (度)。これより急な面 (壁など) に触れていても接地にはならない
 	// CharacterMovement の Walkable Floor Angle と同じ考え方

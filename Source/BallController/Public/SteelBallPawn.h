@@ -55,6 +55,13 @@ private:
 	bool bBlockedDown = false;
 	// [Claude 12/6] 金属レール（ABallMagnetRail）が SetRailRiding を最後に呼んだ時刻
 	float RailRidingTime = -1000.f;
+	// [Claude 12/12] 着地の弾みを消す処理（DataAsset の bSuppressLandingBounce）。前のフレームの上下の速度と、設定値のコピー
+	void SuppressLandingBounce(float DeltaTime);
+	float PrevVelocityZ = 0.f;
+	float BounceWatchRemaining = 0.f; // 弾みを消すのを待つ残り時間 (秒)
+	bool bSuppressLandingBounce = true;
+	float LandingBounceMinFallSpeed = 3000.f;
+	float LandingBounceSpeed = 300.f;
 	
 	// --- [User] ---
 	// 調整値をまとめたDataAsset (ForceVectorScale, UseAcceleration, Mass など)
