@@ -27,6 +27,10 @@ private:
 	UPROPERTY(EditAnywhere, Category="IntroCamera")
 	bool bEnabled = true;
 
+	// [Claude 12/12] タイトルの Continue で始めたときも演出するか。オフなら、初めから BP で決めた斜め見下ろしの角度
+	UPROPERTY(EditAnywhere, Category="IntroCamera")
+	bool bPlayOnContinue = false;
+
 	// 開始時のカメラの縦の角度（度）。-90 で真下
 	UPROPERTY(EditAnywhere, Category="IntroCamera", meta=(ClampMin="-90", ClampMax="90", Units="deg"))
 	float StartPitch = -90.f;

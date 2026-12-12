@@ -1,6 +1,7 @@
 // Author: Claude（ファイル全体を Claude が実装。README.md「実装者の記録」参照）
 
 #include "BallIntroCameraComponent.h"
+#include "BallSaveSubsystem.h" // [Claude 12/12]
 
 #include "GameFramework/SpringArmComponent.h"
 #include "GameFramework/Pawn.h"
@@ -49,6 +50,14 @@ void UBallIntroCameraComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	if (SpringArm == nullptr) { SetComponentTickEnabled(false); return; }
+
+	// [Claude 12/12] Continue で始めたときは演出しない（角度を変えない）。
+	// Continue かどうかは GameMode の BeginPlay で決まるので、BeginPlay ではなく最初の Tick で調べる
+	if (!bInitialized && !bPlayOnContinue)
+	{
+		const UBallSaveSubsystem* Save = UBallSaveSubsystem::Get(this);
+		if (Save && Save->IsContinuedWorld(GetWorld())) { SetComponentTickEnabled(false); return; }
+	}
 
 	if (!bInitialized)
 	{
