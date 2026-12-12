@@ -2,6 +2,7 @@
 // 鉄球や鉄箱（物理シミュレーション中のアクター）が乗ると押されるスイッチ。
 
 #include "BallSwitch.h"
+#include "BallSaveSubsystem.h" // [Claude 12/12]
 
 #include "BallLog.h"
 #include "EngineUtils.h"
@@ -337,11 +338,29 @@ void ABallSwitch::SetPressed(bool bNewPressed)
 	RefreshGroup();
 	PlayPressedSound(bPressed); // [Claude 12/6]
 	OnPressedChanged.Broadcast(this, bPressed); // [Claude 12/4]
+	if (!bRestoring) UBallSaveSubsystem::AutoSave(this); // [Claude 12/12]
+}
+
+// [Claude 12/12]
+bool ABallSwitch::BallSave(FBallSavedActor& Out) const
+{
+	if (Mode != EBallSwitchMode::Once && Mode != EBallSwitchMode::Toggle) return false;
+	Out.bFlag = bPressed;
+	return true;
+}
+
+// [Claude 12/12]
+void ABallSwitch::BallLoad(const FBallSavedActor& In)
+{
+	bRestoring = true;
+	SetPressed(In.bFlag);
+	bRestoring = false;
 }
 
 // [Claude 12/6]
 void ABallSwitch::PlayPressedSound(bool bNowPressed)
 {
+	if (bRestoring) return;
 	if (USoundBase* Sound = bNowPressed ? OnSound : OffSound)
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, Sound, GetActorLocation(), bNowPressed ? OnSoundVolume : OffSoundVolume);

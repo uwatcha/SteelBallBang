@@ -8,6 +8,7 @@
 #include "GameFramework/Actor.h"
 #include "BallAbilitySubsystem.h"
 #include "BallAbilityPanelWidget.h"
+#include "BallSaveable.h" // [Claude 12/12]
 #include "BallAbilityPickup.generated.h"
 
 class USceneComponent;
@@ -18,7 +19,7 @@ class UUserWidget;
 class UMyPrimaryDataAsset;
 
 UCLASS(PrioritizeCategories=("Pickup"))
-class BALLCONTROLLER_API ABallAbilityPickup : public AActor
+class BALLCONTROLLER_API ABallAbilityPickup : public AActor, public IBallSaveable
 {
 	GENERATED_BODY()
 
@@ -30,6 +31,10 @@ public:
 
 	// ポーズ画面（BallPauseMenuComponent）が、取得した能力の名前と説明を Panel から読むために使う
 	EBallAbility GetAbility() const { return Ability; }
+
+	// [Claude 12/12] セーブ: 取得済みか。復元では取得済みの状態（見えない）にする
+	virtual bool BallSave(FBallSavedActor& Out) const override { Out.bFlag = bPickedUp; return true; }
+	virtual void BallLoad(const FBallSavedActor& In) override;
 	const FBallAbilityPanelData& GetPanelData() const { return Panel; }
 
 protected:

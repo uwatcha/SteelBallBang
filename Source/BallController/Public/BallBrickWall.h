@@ -9,6 +9,7 @@
 
 #include "CoreMinimal.h"
 #include "BallOpeningActor.h"
+#include "BallSaveable.h" // [Claude 12/12]
 #include "BallBrickWall.generated.h"
 
 class UStaticMeshComponent;
@@ -19,7 +20,7 @@ class USoundBase;
 class USpeedBoosterComponent;
 
 UCLASS(PrioritizeCategories=("BrickWall"))
-class BALLCONTROLLER_API ABallBrickWall : public ABallOpeningActor
+class BALLCONTROLLER_API ABallBrickWall : public ABallOpeningActor, public IBallSaveable
 {
 	GENERATED_BODY()
 
@@ -32,6 +33,10 @@ public:
 	// 壊れたか
 	UFUNCTION(BlueprintPure, Category="BrickWall")
 	bool IsBroken() const { return bBroken; }
+
+	// [Claude 12/12] セーブ: 壊れたか。復元では演出なしで壊れた状態にする
+	virtual bool BallSave(FBallSavedActor& Out) const override { Out.bFlag = bBroken; return true; }
+	virtual void BallLoad(const FBallSavedActor& In) override;
 
 	// 壊す（鉄球の向きは Direction。ゼロなら壁の厚さの向き）
 	UFUNCTION(BlueprintCallable, Category="BrickWall")

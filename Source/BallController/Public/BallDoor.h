@@ -6,6 +6,7 @@
 
 #include "CoreMinimal.h"
 #include "BallOpeningActor.h"
+#include "BallSaveable.h" // [Claude 12/12]
 #include "BallDoor.generated.h"
 
 class ABallSwitch;
@@ -24,7 +25,7 @@ enum class EBallDoorSwitchCheck : uint8
 };
 
 UCLASS(PrioritizeCategories=("Door"))
-class BALLCONTROLLER_API ABallDoor : public ABallOpeningActor
+class BALLCONTROLLER_API ABallDoor : public ABallOpeningActor, public IBallSaveable
 {
 	GENERATED_BODY()
 
@@ -45,6 +46,10 @@ public:
 	// true = 開く（沈む）/ false = 閉じる。スイッチ連動の判定とは別に、状態を直接上書きする
 	UFUNCTION(BlueprintCallable, Category="Door")
 	void SetOpenRequested(bool bOpen);
+
+	// [Claude 12/12] セーブ: Set Open Requested で開け閉めした扉だけ保存する（スイッチ連動の扉はスイッチ側の保存で戻る）
+	virtual bool BallSave(FBallSavedActor& Out) const override;
+	virtual void BallLoad(const FBallSavedActor& In) override;
 
 	// [Claude 12/2] 沈んだ扉が入るので、穴の下の壁は作らない
 	virtual bool NeedsSpaceBelow() const override { return true; }
@@ -182,6 +187,7 @@ private:
 	TObjectPtr<ULineBatchComponent> SwitchLines;
 
 	bool bOpenRequested = false;
+	bool bSetByCall = false; // [Claude 12/12] Set Open Requested で変えたか
 
 	// 実際に連動するスイッチ（Switches と、SwitchGroupName で見つけたもの）
 	UPROPERTY(Transient)

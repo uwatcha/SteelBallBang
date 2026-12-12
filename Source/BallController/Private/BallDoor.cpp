@@ -4,6 +4,7 @@
 #include "BallDoor.h"
 
 #include "BallLog.h"
+#include "BallSaveSubsystem.h" // [Claude 12/12]
 #include "BallSwitch.h"
 #include "Components/LineBatchComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -216,7 +217,27 @@ void ABallDoor::SetOpenRequested(bool bOpen)
 		bOpenRequested = bOpen;
 		OpenRequestedTime = 0.f;
 		SB_LOG(LogTemp, Log, TEXT("%s open=%d (SetOpenRequested)"), *GetName(), bOpenRequested);
+		bSetByCall = true; // [Claude 12/12]
+		UBallSaveSubsystem::AutoSave(this);
 	}
+}
+
+// [Claude 12/12]
+bool ABallDoor::BallSave(FBallSavedActor& Out) const
+{
+	if (!bSetByCall) return false;
+	Out.bFlag = bOpenRequested;
+	return true;
+}
+
+// [Claude 12/12] 動く様子や音を出さずに、保存した位置に置く
+void ABallDoor::BallLoad(const FBallSavedActor& In)
+{
+	bSetByCall = true;
+	bOpenRequested = In.bFlag;
+	OpenRequestedTime = OpenDelay;
+	CurrentOffset = bOpenRequested ? ActualOpenDistance : 0.f;
+	DoorMesh->SetWorldLocation(ClosedLocation - FVector::UpVector * CurrentOffset, false, nullptr, ETeleportType::TeleportPhysics);
 }
 
 void ABallDoor::Tick(float DeltaSeconds)

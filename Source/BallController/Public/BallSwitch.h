@@ -5,6 +5,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "BallSaveable.h" // [Claude 12/12]
 #include "BallSwitch.generated.h"
 
 class UBoxComponent;
@@ -41,7 +42,7 @@ class ABallSwitch;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnBallSwitchActiveChanged, ABallSwitch*, Switch, bool, bActive);
 
 UCLASS(PrioritizeCategories=("Switch"))
-class BALLCONTROLLER_API ABallSwitch : public AActor
+class BALLCONTROLLER_API ABallSwitch : public AActor, public IBallSaveable
 {
 	GENERATED_BODY()
 
@@ -61,6 +62,10 @@ public:
 
 	// グループ名（扉が名前でスイッチを探すときに使う）
 	FName GetGroupName() const { return GroupName; }
+
+	// [Claude 12/12] セーブ: Once と Toggle の押された状態を保存・復元する（Keep と Reset は保存しない）
+	virtual bool BallSave(FBallSavedActor& Out) const override;
+	virtual void BallLoad(const FBallSavedActor& In) override;
 
 	// 効果が切り替わったときに呼ばれる（扉側でバインドする）
 	UPROPERTY(BlueprintAssignable, Category="Switch")
@@ -251,6 +256,7 @@ private:
 	void UpdateClampVisibility();
 
 	bool bPressed = false;
+	bool bRestoring = false; // [Claude 12/12] セーブの復元中は音を鳴らさず、自動保存もしない
 	bool bActive = false;
 
 	// [Claude 12/4] Toggle / Reset 用: 前のフレームに物が乗っていたか（乗った瞬間だけ切り替えるため）

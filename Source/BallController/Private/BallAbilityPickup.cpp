@@ -4,6 +4,7 @@
 #include "BallAbilityPickup.h"
 
 #include "BallAbilitySubsystem.h"
+#include "BallSaveSubsystem.h" // [Claude 12/12]
 #include "BallLog.h"
 #include "MyPrimaryDataAsset.h"
 #include "Blueprint/UserWidget.h"
@@ -129,6 +130,7 @@ void ABallAbilityPickup::PickUp(APawn* Picker)
 	{
 		Abilities->UnlockAbility(Ability);
 	}
+	UBallSaveSubsystem::AutoSave(this); // [Claude 12/12]
 
 	// 見た目を消す。Blueprint のイベントやパネルのタイマーが動けるよう、アクター自体は残す
 	SetActorHiddenInGame(true);
@@ -176,4 +178,13 @@ void ABallAbilityPickup::ShowPanel(APawn* Picker)
 	Widget->SetPanelData(Panel);
 	// ほかの UI（照準など）より手前に出す
 	Widget->AddToViewport(100);
+}
+
+// [Claude 12/12]
+void ABallAbilityPickup::BallLoad(const FBallSavedActor& In)
+{
+	if (!In.bFlag) return;
+	bPickedUp = true;
+	SetActorHiddenInGame(true);
+	SetActorTickEnabled(false);
 }

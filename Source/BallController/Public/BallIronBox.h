@@ -6,6 +6,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "BallSaveable.h" // [Claude 12/12]
 #include "BallIronBox.generated.h"
 
 class UStaticMeshComponent;
@@ -13,7 +14,7 @@ class UMaterialInterface;
 class UMaterialInstanceDynamic;
 
 UCLASS(PrioritizeCategories=("IronBox"))
-class BALLCONTROLLER_API ABallIronBox : public AActor
+class BALLCONTROLLER_API ABallIronBox : public AActor, public IBallSaveable
 {
 	GENERATED_BODY()
 
@@ -27,6 +28,10 @@ public:
 
 	// 固定中か（まだ一度も MF にかけられていない）
 	bool IsLockedByMagnet() const { return bLocked; }
+
+	// [Claude 12/12] セーブ: 位置・向きと、固定が解けたか
+	virtual bool BallSave(FBallSavedActor& Out) const override;
+	virtual void BallLoad(const FBallSavedActor& In) override;
 
 	// 最初に置いた場所・向きに戻し、止める（穴に落ちたときなど）
 	UFUNCTION(BlueprintCallable, Category="IronBox")

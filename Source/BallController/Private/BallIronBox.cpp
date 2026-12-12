@@ -117,3 +117,23 @@ void ABallIronBox::UnlockByMagnet()
 	Mesh->SetSimulatePhysics(true);
 	Mesh->WakeRigidBody();
 }
+
+// [Claude 12/12]
+bool ABallIronBox::BallSave(FBallSavedActor& Out) const
+{
+	Out.Transform = GetActorTransform();
+	Out.bFlag2 = !bLocked;
+	return true;
+}
+
+// [Claude 12/12]
+void ABallIronBox::BallLoad(const FBallSavedActor& In)
+{
+	if (Mesh->IsSimulatingPhysics())
+	{
+		Mesh->SetPhysicsLinearVelocity(FVector::ZeroVector);
+		Mesh->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+	}
+	SetActorTransform(In.Transform, false, nullptr, ETeleportType::ResetPhysics);
+	if (In.bFlag2) UnlockByMagnet();
+}

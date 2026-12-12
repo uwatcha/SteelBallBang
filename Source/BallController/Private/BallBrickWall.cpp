@@ -2,6 +2,7 @@
 // SB で突進したときだけ壊れるレンガの壁。突進中の鉄球だけがすり抜けられ、触れた瞬間に壊れる。
 
 #include "BallBrickWall.h"
+#include "BallSaveSubsystem.h" // [Claude 12/12]
 
 #include "BallCollision.h"
 #include "BallLog.h"
@@ -157,6 +158,16 @@ void ABallBrickWall::Break(FVector Direction)
 	}
 	SB_LOG(LogTemp, Log, TEXT("%s: 壊れた"), *GetName());
 	OnBroken();
+	UBallSaveSubsystem::AutoSave(this); // [Claude 12/12]
+}
+
+// [Claude 12/12]
+void ABallBrickWall::BallLoad(const FBallSavedActor& In)
+{
+	if (!In.bFlag || bBroken) return;
+	bBroken = true;
+	WallMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	WallMesh->SetVisibility(false);
 }
 
 void ABallBrickWall::SpawnDebris(const FVector& Direction)
