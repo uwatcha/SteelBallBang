@@ -13,6 +13,8 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/Texture2D.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "Styling/CoreStyle.h"
 
 FBallTitleScreenData::FBallTitleScreenData()
@@ -110,6 +112,29 @@ void UBallTitleWidget::BuildLayout()
 		S->SetHorizontalAlignment(HAlign_Center);
 	}
 
+	// GAME START の下: Close ボタン（押すとゲーム終了）
+	USizeBox* CloseBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("CloseBox"));
+	CloseBox->SetWidthOverride(Data.CloseButtonSize.X);
+	CloseBox->SetHeightOverride(Data.CloseButtonSize.Y);
+
+	UButton* CloseButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("CloseButton"));
+	CloseButton->SetBackgroundColor(Data.CloseButtonColor);
+	CloseButton->OnClicked.AddDynamic(this, &UBallTitleWidget::HandleCloseClicked);
+	CloseBox->SetContent(CloseButton);
+
+	UTextBlock* CloseTextBlock = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("CloseText"));
+	CloseTextBlock->SetText(Data.CloseText);
+	CloseTextBlock->SetFont(Data.StartFont);
+	CloseTextBlock->SetColorAndOpacity(FSlateColor(Data.CloseTextColor));
+	CloseTextBlock->SetJustification(ETextJustify::Center);
+	CloseButton->SetContent(CloseTextBlock);
+
+	if (UVerticalBoxSlot* S = Column->AddChildToVerticalBox(CloseBox))
+	{
+		S->SetHorizontalAlignment(HAlign_Center);
+		S->SetPadding(FMargin(0.f, Data.CloseTopMargin, 0.f, 0.f));
+	}
+
 	// 下: トラックパッドの案内（画像と文字。どちらも空なら出さない）
 	if (Data.HintImage)
 	{
@@ -157,4 +182,9 @@ void UBallTitleWidget::HandleStartClicked()
 	if (bStarted) return;
 	bStarted = true;
 	OnStart.Broadcast();
+}
+
+void UBallTitleWidget::HandleCloseClicked()
+{
+	UKismetSystemLibrary::QuitGame(this, GetOwningPlayer(), EQuitPreference::Quit, false);
 }

@@ -38,6 +38,26 @@ struct FBallTitleScreenData
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Start")
 	FVector2D StartButtonSize = FVector2D(420.0, 96.0);
 
+	// Close ボタン（GAME START の下）の文字。押すとゲームを終了する
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Close")
+	FText CloseText = NSLOCTEXT("BallTitle", "DefaultClose", "Close");
+
+	// Close ボタンの大きさ
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Close")
+	FVector2D CloseButtonSize = FVector2D(420.0, 72.0);
+
+	// GAME START の下の余白
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Close")
+	float CloseTopMargin = 24.f;
+
+	// Close ボタンの色（ボタンの標準の見た目にかける色）
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Close")
+	FLinearColor CloseButtonColor = FLinearColor(0.6f, 0.6f, 0.6f, 1.f);
+
+	// Close ボタンの文字の色
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Close")
+	FLinearColor CloseTextColor = FLinearColor::Black;
+
 	// 下に出す案内の画像（例: Content/UI/T_ControlsPanel）。空なら画像なしで文字だけ
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Hint")
 	TObjectPtr<UTexture2D> HintImage;
@@ -119,4 +139,8 @@ private:
 
 	UFUNCTION()
 	void HandleStartClicked();
+
+	// Close: ゲームを終了する（PIE ではプレイを止める）
+	UFUNCTION()
+	void HandleCloseClicked();
 };
