@@ -265,6 +265,9 @@ Claude（AI）とのチャットログと git 履歴から、分かる範囲で�
 - Config/DefaultEngine.ini: 既定RHIをDX11、SM6を外す、SkinCacheシェーダーをオフ。Lumen/VSM/レイトレは元からオフ、クック対象マップは元から2枚のみ。
 - 使っていないアセット（Mannequin等）はどのマップからも参照されず、クックされないため削除していない。
 
+## Windows超低画質設定（Claude, 2026-12-12）
+- Scripts/WindowsLowSpec/（Engine.ini, GameUserSettings.ini, Install-LowSpec.ps1）。Windows低スペックPCで操作感を見るため、パッケージ後に %LOCALAPPDATA%\BallController\Saved\Config\Windows\ へ置く。Default*.ini は変えない（クックのキャッシュを無駄にしない）。60fps固定は t.MaxFPS=60。
+
 ## 自分で実装し直したいこと（やることリスト）
 
 時間の都合で Claude に書かせたが、Pawn の基本動作なので、時間があれば自分で書き直したいもの。
