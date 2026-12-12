@@ -12,6 +12,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Fonts/SlateFontInfo.h"
+#include "UObject/SoftObjectPtr.h"
 #include "BallPauseMenuComponent.generated.h"
 
 class UInputAction;
@@ -109,6 +110,34 @@ private:
 	// 案内のフォント
 	UPROPERTY(EditAnywhere, Category="PauseMenu|Look")
 	FSlateFontInfo HintFont;
+
+	// 右上のボタンの文字。押すとタイトル画面に戻る。空ならボタンを出さない
+	UPROPERTY(EditAnywhere, Category="PauseMenu|Quit")
+	FText QuitText = NSLOCTEXT("BallPauseMenu", "DefaultQuit", "Game Quit");
+
+	// 押したときに開くレベル（タイトル画面）
+	UPROPERTY(EditAnywhere, Category="PauseMenu|Quit")
+	TSoftObjectPtr<UWorld> TitleLevel;
+
+	// ボタンの大きさ
+	UPROPERTY(EditAnywhere, Category="PauseMenu|Quit")
+	FVector2D QuitButtonSize = FVector2D(240.0, 64.0);
+
+	// 画面の右上の角からの余白
+	UPROPERTY(EditAnywhere, Category="PauseMenu|Quit", meta=(ClampMin="0"))
+	float QuitMargin = 30.f;
+
+	// ボタンの色（ボタンの標準の見た目にかける色）
+	UPROPERTY(EditAnywhere, Category="PauseMenu|Quit")
+	FLinearColor QuitButtonColor = FLinearColor(0.6f, 0.6f, 0.6f, 1.f);
+
+	// ボタンの文字の色
+	UPROPERTY(EditAnywhere, Category="PauseMenu|Quit")
+	FLinearColor QuitTextColor = FLinearColor::Black;
+
+	// ボタンの文字のフォント
+	UPROPERTY(EditAnywhere, Category="PauseMenu|Quit")
+	FSlateFontInfo QuitFont;
 
 	// 他の UI との前後関係（能力説明パネルは 100、カーソルは 100）
 	UPROPERTY(EditAnywhere, Category="PauseMenu|Look")

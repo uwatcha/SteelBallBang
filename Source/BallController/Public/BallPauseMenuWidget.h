@@ -11,6 +11,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Fonts/SlateFontInfo.h"
+#include "UObject/SoftObjectPtr.h"
 #include "InputCoreTypes.h"
 #include "BallAbilityPanelWidget.h"
 #include "BallPauseMenuWidget.generated.h"
@@ -41,6 +42,16 @@ struct FBallPauseMenuContent
 	FLinearColor TextColor = FLinearColor::White;
 	FLinearColor ArrowColor = FLinearColor::White;
 	FLinearColor ArrowHoverColor = FLinearColor(1.f, 0.85f, 0.2f, 1.f);
+
+	// 右上の Game Quit ボタン
+	FText QuitText;
+	FVector2D QuitButtonSize = FVector2D(240.0, 64.0);
+	float QuitMargin = 30.f;
+	FSlateFontInfo QuitFont;
+	FLinearColor QuitButtonColor = FLinearColor(0.6f, 0.6f, 0.6f, 1.f);
+	FLinearColor QuitTextColor = FLinearColor::Black;
+	// Game Quit で開くレベル（タイトル画面）
+	TSoftObjectPtr<UWorld> TitleLevel;
 };
 
 UCLASS(NotBlueprintable)
@@ -94,4 +105,8 @@ private:
 	// LocalPos がどちらの三角の上か（-1 / 1 / 0）
 	int32 FindArrowAt(const FGeometry& Geometry, const FVector2D& ScreenPos) const;
 	void TryClose();
+
+	// Game Quit: ゲームを再開してからタイトル画面のレベルを開く
+	UFUNCTION()
+	void HandleQuitClicked();
 };

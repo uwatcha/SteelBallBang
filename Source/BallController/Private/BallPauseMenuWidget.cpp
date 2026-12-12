@@ -5,6 +5,9 @@
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
+#include "Components/Button.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
 #include "Components/ScaleBox.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
@@ -51,13 +54,42 @@ void UBallPauseMenuWidget::BuildLayout()
 	Screen->SetBrushColor(Content.ScreenDimColor);
 	// 左右は三角の分だけ空ける
 	const float Side = Content.ArrowMargin + Content.ArrowSize + 30.f;
-	Screen->SetPadding(FMargin(Side, 30.f));
+	Screen->SetPadding(FMargin(0.f));
 	Screen->SetHorizontalAlignment(HAlign_Center);
 	Screen->SetVerticalAlignment(VAlign_Center);
 	WidgetTree->RootWidget = Screen;
 
 	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("Column"));
-	Screen->SetContent(Column);
+
+	// 縦の並びと、右上の Game Quit ボタンを重ねる
+	UOverlay* Layers = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass(), TEXT("Layers"));
+	Screen->SetContent(Layers);
+	if (UOverlaySlot* S = Layers->AddChildToOverlay(Column))
+	{
+		S->SetHorizontalAlignment(HAlign_Center);
+		S->SetVerticalAlignment(VAlign_Center);
+		S->SetPadding(FMargin(Side, 30.f));
+	}
+
+	if (!Content.QuitText.IsEmpty())
+	{
+		USizeBox* QuitBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("QuitBox"));
+		QuitBox->SetWidthOverride(Content.QuitButtonSize.X);
+		QuitBox->SetHeightOverride(Content.QuitButtonSize.Y);
+		UButton* QuitButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("QuitButton"));
+		QuitButton->SetBackgroundColor(Content.QuitButtonColor);
+		QuitButton->OnClicked.AddDynamic(this, &UBallPauseMenuWidget::HandleQuitClicked);
+		QuitBox->SetContent(QuitButton);
+		UTextBlock* QuitLabel = MakeText(TEXT("QuitText"), Content.QuitText, Content.QuitFont, Content.QuitTextColor);
+		QuitLabel->SetJustification(ETextJustify::Center);
+		QuitButton->SetContent(QuitLabel);
+		if (UOverlaySlot* S = Layers->AddChildToOverlay(QuitBox))
+		{
+			S->SetHorizontalAlignment(HAlign_Right);
+			S->SetVerticalAlignment(VAlign_Top);
+			S->SetPadding(FMargin(0.f, Content.QuitMargin, Content.QuitMargin, 0.f));
+		}
+	}
 
 	// 上: PAUSE
 	if (!Content.Title.IsEmpty())
@@ -290,4 +322,16 @@ FReply UBallPauseMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const 
 	}
 	// ほかのキーはゲームに渡さない
 	return FReply::Handled();
+}
+
+void UBallPauseMenuWidget::HandleQuitClicked()
+{
+	if (Content.TitleLevel.IsNull()) return;
+	// 一時停止と入力モードを戻してからレベルを切り替える
+	if (APlayerController* PC = GetOwningPlayer())
+	{
+		PC->SetInputMode(FInputModeGameOnly());
+	}
+	UGameplayStatics::SetGamePaused(this, false);
+	UGameplayStatics::OpenLevelBySoftObjectPtr(this, Content.TitleLevel);
 }

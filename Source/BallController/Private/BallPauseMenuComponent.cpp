@@ -25,6 +25,8 @@ UBallPauseMenuComponent::UBallPauseMenuComponent()
 
 	TitleFont = FCoreStyle::GetDefaultFontStyle("Bold", 56);
 	HintFont = FCoreStyle::GetDefaultFontStyle("Regular", 20);
+	TitleLevel = TSoftObjectPtr<UWorld>(FSoftObjectPath(TEXT("/Game/Maps/Lvl_Title.Lvl_Title")));
+	QuitFont = FCoreStyle::GetDefaultFontStyle("Bold", 28);
 }
 
 void UBallPauseMenuComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -126,6 +128,13 @@ void UBallPauseMenuComponent::OpenMenu()
 	Content.TextColor = TextColor;
 	Content.ArrowColor = ArrowColor;
 	Content.ArrowHoverColor = ArrowHoverColor;
+	Content.QuitText = QuitText;
+	Content.QuitButtonSize = QuitButtonSize;
+	Content.QuitMargin = QuitMargin;
+	Content.QuitButtonColor = QuitButtonColor;
+	Content.QuitTextColor = QuitTextColor;
+	Content.QuitFont = QuitFont;
+	Content.TitleLevel = TitleLevel;
 
 	// Pause Action のキーでも閉じられるようにする（Esc はウィジェット側で常に閉じる）
 	if (Input && PauseAction)
