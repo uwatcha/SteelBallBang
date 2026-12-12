@@ -86,7 +86,7 @@ private:
 	TArray<FSlateBrush> IconBrushes;
 
 	// キーの枠の幅（文字の幅に合わせて広げる。スペースキーは SpaceKeyWidth）
-	float GetKeyWidth(const FSlot& Slot) const;
+	float GetKeyWidth(const FSlot& InSlot) const;
 };
 
 UCLASS(ClassGroup=(UI), meta=(BlueprintSpawnableComponent), PrioritizeCategories=("AbilityHUD"))

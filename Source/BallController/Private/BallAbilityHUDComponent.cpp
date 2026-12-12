@@ -71,14 +71,14 @@ void UBallAbilityHUDWidget::SetSlots(const TArray<FSlot>& InSlots)
 	}
 }
 
-float UBallAbilityHUDWidget::GetKeyWidth(const FSlot& Slot) const
+float UBallAbilityHUDWidget::GetKeyWidth(const FSlot& InSlot) const
 {
-	if (Slot.bSpaceKey) return Look.SpaceKeyWidth;
+	if (InSlot.bSpaceKey) return Look.SpaceKeyWidth;
 	float TextWidth = 0.f;
-	if (FSlateApplication::IsInitialized() && !Slot.KeyLabel.IsEmpty())
+	if (FSlateApplication::IsInitialized() && !InSlot.KeyLabel.IsEmpty())
 	{
 		const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
-		TextWidth = static_cast<float>(Measure->Measure(Slot.KeyLabel, Look.KeyFont).X);
+		TextWidth = static_cast<float>(Measure->Measure(InSlot.KeyLabel, Look.KeyFont).X);
 	}
 	// 台形の上の辺の内側に文字が収まる幅
 	const float Taper = Look.KeyHeight * Look.KeyTaper;
@@ -107,19 +107,19 @@ int32 UBallAbilityHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry
 
 	for (int32 i = 0; i < Slots.Num(); ++i)
 	{
-		const FSlot& Slot = Slots[i];
-		const float KeyWidth = GetKeyWidth(Slot);
+		const FSlot& KeySlot = Slots[i];
+		const float KeyWidth = GetKeyWidth(KeySlot);
 		const float ColumnWidth = FMath::Max(KeyWidth, Look.IconSize);
 		const float CenterX = X + ColumnWidth * 0.5f;
-		const FLinearColor KeyColor = (Slot.bActive ? Look.ActiveColor : Look.KeyColor) * Tint;
-		const FLinearColor IconColor = (Slot.bActive ? Look.ActiveColor : (Slot.bPauseGlyph ? Look.PauseIconColor : Look.IconColor)) * Tint;
+		const FLinearColor KeyColor = (KeySlot.bActive ? Look.ActiveColor : Look.KeyColor) * Tint;
+		const FLinearColor IconColor = (KeySlot.bActive ? Look.ActiveColor : (KeySlot.bPauseGlyph ? Look.PauseIconColor : Look.IconColor)) * Tint;
 
 		// ---- キーの枠 ----
 		const float KeyTop = Bottom - Look.KeyHeight;
 		const float Left = CenterX - KeyWidth * 0.5f;
 		const float Right = CenterX + KeyWidth * 0.5f;
 		TArray<FVector2f> Corners;
-		if (Slot.bSpaceKey)
+		if (KeySlot.bSpaceKey)
 		{
 			// 横長の角の丸い長方形
 			Corners = { FVector2f(Left, Bottom), FVector2f(Left, KeyTop), FVector2f(Right, KeyTop), FVector2f(Right, Bottom) };
@@ -141,7 +141,7 @@ int32 UBallAbilityHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry
 		FSlateDrawElement::MakeLines(OutDrawElements, MainLayer, Whole, Points, ESlateDrawEffect::None, KeyColor, true, Look.LineThickness);
 
 		// ---- キーの文字（枠の中央） ----
-		const FString Label = Slot.bSpaceKey ? FString(TEXT("Space")) : Slot.KeyLabel;
+		const FString Label = KeySlot.bSpaceKey ? FString(TEXT("Space")) : KeySlot.KeyLabel;
 		if (!Label.IsEmpty() && Measure != nullptr)
 		{
 			const FVector2f TextSize = FVector2f(Measure->Measure(Label, Look.KeyFont));
@@ -151,7 +151,7 @@ int32 UBallAbilityHUDWidget::NativePaint(const FPaintArgs& Args, const FGeometry
 		}
 
 		// ---- アイコン（キーの上） ----
-		if (Slot.bPauseGlyph && IconBrushes.IsValidIndex(i) && IconBrushes[i].GetResourceObject() == nullptr)
+		if (KeySlot.bPauseGlyph && IconBrushes.IsValidIndex(i) && IconBrushes[i].GetResourceObject() == nullptr)
 		{
 			// 画像が無いときは縦棒2本の「一時停止」記号
 			const FSlateBrush* White = FCoreStyle::Get().GetBrush("GenericWhiteBox");

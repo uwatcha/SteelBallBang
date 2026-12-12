@@ -64,14 +64,14 @@ void UBallCursorWidget::PaintFill(const FGeometry& Geometry, FSlateWindowElement
 	// 白いブラシに頂点の色を付けて、三角形で描く
 	const FSlateBrush* WhiteBrush = FAppStyle::GetBrush("WhiteBrush");
 	const FSlateResourceHandle Handle = FSlateApplication::Get().GetRenderer()->GetResourceHandle(*WhiteBrush);
-	const FSlateRenderTransform& RenderTransform = Geometry.GetAccumulatedRenderTransform();
+	const FSlateRenderTransform& ElementTransform = Geometry.GetAccumulatedRenderTransform();
 	const FColor VertexColor = InColor.ToFColor(true);
 
 	TArray<FSlateVertex> Verts;
 	Verts.Reserve(Points.Num());
 	for (const FVector2f& P : Points)
 	{
-		Verts.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(RenderTransform, P, FVector2f(0.f, 0.f), VertexColor));
+		Verts.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(ElementTransform, P, FVector2f(0.f, 0.f), VertexColor));
 	}
 	TArray<SlateIndex> Indices;
 	Indices.Reserve(Triangles.Num());

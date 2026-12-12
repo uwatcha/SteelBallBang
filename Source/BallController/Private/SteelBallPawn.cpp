@@ -36,9 +36,9 @@ ASteelBallPawn::ASteelBallPawn()
 }
 
 // [User]
-void ASteelBallPawn::PossessedBy(AController* Controller)
+void ASteelBallPawn::PossessedBy(AController* NewController)
 {
-	Super::PossessedBy(Controller);
+	Super::PossessedBy(NewController);
 	
 	// SphereMeshの取得
 	if (!((SphereMesh = Cast<UPrimitiveComponent>(this->GetRootComponent()))))
