@@ -32,3 +32,6 @@ Saved/
 # Mac専用 / Python（2026-12-09 追加）
 *.xcworkspace/
 __pycache__/
+
+# Fab の素材は公開しない（手元にだけ置く）
+Content/Fab/
