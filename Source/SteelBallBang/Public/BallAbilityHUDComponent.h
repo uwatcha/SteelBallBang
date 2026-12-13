@@ -218,5 +218,9 @@ private:
 	TObjectPtr<UTexture2D> LoadedPauseIcon;
 
 	FBallAbilityHUDLook MakeLook() const;
-	static FKey FindKeyForAction(const APlayerController* PC, const class UInputAction* Action);
+	FKey FindKeyForAction(const APlayerController* PC, const class UInputAction* Action) const;
+
+	// 表示するキーを優先して探す IMC。IMC_Debug など他の IMC に同じアクションの別キーがあっても、これのキーを表示する
+	UPROPERTY(EditAnywhere, Category="AbilityHUD")
+	TSoftObjectPtr<class UInputMappingContext> PreferredIMC = TSoftObjectPtr<class UInputMappingContext>(FSoftObjectPath(TEXT("/Game/Input/IMC_General.IMC_General")));
 };

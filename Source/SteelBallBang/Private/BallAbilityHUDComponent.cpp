@@ -11,6 +11,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "InputAction.h"
+#include "InputMappingContext.h"
 #include "InputCoreTypes.h"
 #include "Rendering/DrawElements.h"
 #include "Rendering/SlateRenderer.h"
@@ -230,11 +231,24 @@ FBallAbilityHUDLook UBallAbilityHUDComponent::MakeLook() const
 	return Look;
 }
 
-FKey UBallAbilityHUDComponent::FindKeyForAction(const APlayerController* PC, const UInputAction* Action)
+FKey UBallAbilityHUDComponent::FindKeyForAction(const APlayerController* PC, const UInputAction* Action) const
 {
 	if (PC == nullptr || Action == nullptr) return EKeys::Invalid;
 	const UEnhancedInputLocalPlayerSubsystem* Input = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer());
 	if (Input == nullptr) return EKeys::Invalid;
+
+	// PreferredIMC（IMC_General）に割り当てがあれば、IMC_Debug など他の IMC より先にそれを使う
+	if (const UInputMappingContext* IMC = PreferredIMC.LoadSynchronous())
+	{
+		FKey OtherKey = EKeys::Invalid; // キーボードのキーが無いときに出す、ゲームパッドやマウスのボタン
+		for (const FEnhancedActionKeyMapping& Mapping : IMC->GetMappings())
+		{
+			if (Mapping.Action != Action || !Mapping.Key.IsValid()) continue;
+			if (!Mapping.Key.IsGamepadKey() && !Mapping.Key.IsMouseButton() && !Mapping.Key.IsTouch()) return Mapping.Key;
+			if (!OtherKey.IsValid()) OtherKey = Mapping.Key;
+		}
+		if (OtherKey.IsValid()) return OtherKey;
+	}
 
 	const TArray<FKey> Keys = Input->QueryKeysMappedToAction(Action);
 	// キーボードのキーを優先する（ゲームパッドのボタンも割り当ててあるときのため）
