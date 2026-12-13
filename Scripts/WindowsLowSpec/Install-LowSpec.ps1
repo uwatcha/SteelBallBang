@@ -2,7 +2,7 @@
 #   置く : powershell -ExecutionPolicy Bypass -File .\Install-LowSpec.ps1
 #   戻す : powershell -ExecutionPolicy Bypass -File .\Install-LowSpec.ps1 -Remove
 param([switch]$Remove)
-$dir = Join-Path $env:LOCALAPPDATA 'BallController\Saved\Config\Windows'
+$dir = Join-Path $env:LOCALAPPDATA 'SteelBallBang\Saved\Config\Windows'
 $files = 'Engine.ini','GameUserSettings.ini'
 New-Item -ItemType Directory -Force $dir | Out-Null
 foreach ($f in $files) {

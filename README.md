@@ -1,4 +1,4 @@
-# BallController
+# SteelBallBang
 
 ## 実装者の記録（User / Claude）
 
@@ -59,7 +59,7 @@
 | `Scripts/MakeRingDecal.py` / `Content/Textures/Decal/T_Ring.png` | Claude | ファイル全体（床に貼るデカール用のリング画像。白いリング＋透明な背景、512x512。外側・内側の半径を引数で変えられる。スレッド『床にリングのデカールを貼る』12/5。輪をマテリアルで描く方式に変えたので、今は使っていない） |
 | `Scripts/SetupRingDecal.py` / `Content/Textures/Decal/M_RingDecal`・`MI_RingDecal` | Claude | ファイル全体（エディタで実行する UE の Python スクリプト。画像を使わずデカールの中心からの距離で輪を描くデカール用マテリアル（Deferred Decal / Translucent、パラメータ Color・Opacity・Emissive・Radius・Thickness・Softness）とインスタンスの作成、ビューポートのカメラが見ている床にデカール アクタ RingDecal を床の向きに合わせて置く。スレッド『床にリングのデカールを貼る』12/5） |
 | `Scripts/SetupStartLineDecal.py` / `Content/Textures/Decal/M_CheckerDecal`・`MI_StartLine` | Claude | ファイル全体（エディタで実行する UE の Python スクリプト。画像を使わず UV をマス数で区切って白黒の市松模様を描くデカール用マテリアル（Deferred Decal / Translucent、パラメータ Columns・Rows・ColorA・ColorB・Opacity・Roughness）とインスタンスの作成、ビューポートのカメラが見ている床にデカール アクタ StartLine（1マス 25cm、16×2マス）を置く。スレッド『白黒のスタートラインのデカールを作る』12/6） |
-| `Source/BallController/Public/BallStartLine.h` / `Private/BallStartLine.cpp` | Claude | ファイル全体（白黒のスタートラインのデカール アクタ。長さ・幅・1マスの大きさ (cm) とアクターのスケールからマス数を計算し、マスがいつも正方形になるようにデカールの大きさと M_CheckerDecal のパラメータを設定する。スレッド『白黒のスタートラインのデカールを作る』12/6） |
+| `Source/SteelBallBang/Public/BallStartLine.h` / `Private/BallStartLine.cpp` | Claude | ファイル全体（白黒のスタートラインのデカール アクタ。長さ・幅・1マスの大きさ (cm) とアクターのスケールからマス数を計算し、マスがいつも正方形になるようにデカールの大きさと M_CheckerDecal のパラメータを設定する。スレッド『白黒のスタートラインのデカールを作る』12/6） |
 | `Scripts/MakeBumperMaterial.py` / `Content/Materials/Bumper/M_BumperLook` | Claude | ファイル全体（バンパーの見た目用マテリアルをテクスチャなしのノイズで作るスクリプトと、それで作ったマテリアル。Color・Metallic・Roughness・ムラ・横筋のパラメータ。スレッド『バンパーの見た目を作る』12/4） |
 | `Scripts/MakeAbilityHUDIcons.py` | Claude | ファイル全体（能力キー表示のアイコン `Content/UI/HUD/T_HUD_MagneticForce.png`・`T_HUD_SpeedBooster.png` を、取得アイテムの画像の形から白塗り＋黒縁で作るスクリプト。画像も Claude が作成。スレッド『能力キーのHUDを左下に表示』12/4） |
 | `Public/BallRoom.h` / `Private/BallRoom.cpp` | Claude | ファイル全体（床と4枚の壁・天井を数値から組み立てる部屋。部屋の大きさ・壁の高さ/厚さ・床の厚さ・色を調整可能、壁の穴（扉・通路）を面・位置・幅・高さで指定。穴に登録した扉 BallDoor を位置・向き・大きさごと自動で合わせ、扉の下の壁をくり抜く。床の作り方は子クラスで差し替え可能（`BuildFloor`）。スレッド『い、うの部屋作成』11/24〜25。子クラス用のフック `BuildCeiling` / `GetFloorZ` / `AddWallPiece` / `GetWallBottomDepth` / `GetCenterOffset` と、壁・扉の高さを床の高さに合わせる処理、`AddBox` の向き指定、床の角丸の穴 `FloorHoles`（`FRoomFloorHole`、`AddFloorBox`、`CutFloorHoles`。Geometry Script のブーリアンで床をくり抜く）はスレッド『部屋Dの坂の部屋を作る』11/25。部屋のチェックポイント（子アクターの BallCheckpoint、`RoomTag`・`CheckpointPosition`・`CheckpointHeight`・`CheckpointYaw`、穴のすぐ内側に合わせるボタン `SetCheckpointToOpening`、`ApplyCheckpoint`）と、部屋を覆う生存範囲（ここから出たら死ぬ。`SafeZoneMargin`・`SafeZoneDepth`・`SafeZoneTopMargin`、`SafeArea` の表示、`IsInsideSafeZone`、`GetLowestFloorBottomWorldZ`。坂の部屋では鉄球の真下の床から測って斜めにする `GetSafeZoneZRange`・`IsFloorSloped` と、選んだときに線で描く `Tick`）はスレッド『部屋へのワープとリスポーンを作る』11/27。床の穴の完全な円（`FRoomFloorHole::bCircle`、ボタン `AddCircleHole`）と、部屋ごとの穴のデフォルト値（`DefaultHoleSize`・`DefaultHoleCornerRadius`・`bDefaultHoleCircle`、`PostEditChangeProperty` で＋の穴に入れる、`MakeDefaultHole`）はスレッド『Room_FloorHolesの仕様変更』11/28。穴の形の点を作る処理を `MakeHolePolygon` に切り出し（崩れる床の部屋でも使う。スレッド『ジャンプ台と崩れる床の部屋を作る』11/30）。床の穴を真上から見て回す `FRoomFloorHole::Yaw`（道を進むほど細くするため。同スレッド 12/2）。隣の部屋の辺にくっつける連結（`LinkTo`・`LinkSide`・`LinkOffset`・`LinkYaw`・`bLinkHideMyWall`、`ERoomLinkYaw`、`ApplyLink`、つながる部屋を連鎖して動かす `UpdateLinkedRooms`、自動で消した壁を面の変更や連結の解除で元に戻す `bLinkHidWall`・`LinkHiddenSide`・`WallFlag`）と、壁を Room Size の内側に入れる仕様変更（Room Size = 壁の外側の面までの大きさ。床の端 `GetFloorInset`・壁・天井・扉の位置、古い部屋を読み込み時に +100 する `RoomLayoutVersion`・`PostLoad`・`PostActorCreated`）は11/29。連結で相手の辺から直角の方向に離す `LinkGap`（すき間があるときは壁を自動で消さない）はスレッド『部屋の連結に壁からの距離を追加』11/29）。部屋の床・壁のマテリアルを差し替える `RoomMaterial`（初期値 M_BasicShape_Occlusion、`GetRoomParentMaterial`。スレッド『カメラ透過, 重なったアクタの見た目調整』12/2）。Openings の `Door` 欄の型を `ABallOpeningActor` に変更（レンガの壁も置ける）、穴の下の壁を作らないのは `NeedsSpaceBelow()` の物だけに（スレッド『スピードブースターと部屋の接続を作る』12/2）。壁の上に生存範囲の上面まで届く透明の壁（`bInvisibleWalls`・`bInvisibleWallBlocksCamera`・`bShowInvisibleWallsInEditor`、`InvisibleWallBoxes`、`BuildInvisibleWall`、`SetupInvisibleWallComponent`。上まで抜けた Openings の穴の上と、壁のない面には作らない。スレッド『BallRoomに透明の壁を付ける』12/6） |
@@ -92,9 +92,9 @@
 | `Public/BallGoal.h` / `Private/BallGoal.cpp` / `Public/BallCreditsWidget.h` / `Private/BallCreditsWidget.cpp` | Claude | ファイル全体（ゴールの穴とクリア演出。鉄球が Goal Area に入ると、カメラを切り替え、砲身がせり上がって鉄球を打ち上げ、花火、タイトルロゴ＋スタッフロール、暗転して Title Level へ。スレッド『クリア演出を作る』12/6。クリア時に空を夜にする処理 Night を追加 12/7。砲身は真上でせり上がり→ガチャンと震え→傾く→震える→発射の流れに変更 [Claude 12/7]。ロゴの位置ずれ Logo Position Offset を追加 [Claude 12/6]。クリア開始時にレティクルとカーソルを消す [Claude 12/7]。最初の一発だけの花火 First Firework System を追加 [Claude 12/7]。穴に立てる「Goal」の旗 `Goal|Flag`（Text Render の文字、色・大きさ・位置は詳細パネルで調整、クリア時に消える）[Claude 12/7]。旗の布を三角形（Procedural Mesh のペナント）に変更 [Claude 12/8]。大砲の見た目を標準メッシュの組み合わせに変更（球の胴体・太い砲口と縁・U 字ブラケット・足板・傾かない土台、形と色は `Goal|Cannon|Look`）し、発動前は真上を向けて格納 [Claude 12/8]。大砲を穴の中に最初から見せて待たせ（`StoredMuzzleDepth`）、鉄球が砲口に吸い込まれる動きを追加（`SwallowTime`）、大砲の各部の大きさを Barrel Diameter に比例させた [Claude 12/8]） |
 | `Config/DefaultGameUserSettings.ini` | Claude | ファイル全体（パッケージ版を起動時にボーダーレス全画面（WindowedFullscreen、デスクトップ解像度）で開く既定値。`Version` はエンジンの `UE_GAMEUSERSETTINGS_VERSION`（5.7 では 5）に合わせる。スレッド『強制で全画面表示にする』12/6） |
 | `Build/Mac/Resources/Info.Template.plist`（.gitignore で Build/ ごと対象外） | UE Template | `NSHighResolutionCapable` を `false` → `true` に変更（パッケージ版がRetinaの半分の解像度で描かれ、カーソルなどがぼやける問題。plist は1行目に XML 宣言が必要なので、印のコメントは2行目。スレッド『ビルド版でカーソルの解像度が下がる原因を調べる』12/6） |
-| `BallController.h` / `*.Target.cs` | UE Template | なし |
-| `BallController.cpp` | UE Template + Claude | ゲームモジュールのクラス `FBallControllerModule`（終了処理の最初に呼ばれる `FCoreDelegates::OnPreExit` で、OS のカーソルの形を元に戻して表示する。閉じるボタン・Cmd+Q でも呼ばれる。スレッド『ゲーム終了時の後始末を点検して直す』12/6） |
-| `BallController.Build.cs` | UE Template | 依存モジュールの `ProceduralMeshComponent`（坂の部屋の斜めの壁用）と `GeometryCore`・`GeometryFramework`・`GeometryScriptingCore`（床の穴用）を追加（スレッド『部屋Dの坂の部屋を作る』11/25。`.uproject` の `GeometryScripting` プラグインの有効化も Claude）。`EnhancedInput`・`UMG` は自分で追加。`Slate`・`SlateCore` を追加（カーソルを描くため。スレッド『マウスカーソルの実装』12/4）。`MediaAssets` を追加（能力説明パネルの動画。スレッド『能力説明パネルの作成』12/4）。Niagara（12/6 クリア演出、スレッド『クリア演出を作る』）。`PhysicsCore` を追加（DampPhysMaterial のため。スレッド『Stop ball faster when damping』12/7） |
+| `SteelBallBang.h` / `*.Target.cs` | UE Template | なし |
+| `SteelBallBang.cpp` | UE Template + Claude | ゲームモジュールのクラス `FSteelBallBangModule`（終了処理の最初に呼ばれる `FCoreDelegates::OnPreExit` で、OS のカーソルの形を元に戻して表示する。閉じるボタン・Cmd+Q でも呼ばれる。スレッド『ゲーム終了時の後始末を点検して直す』12/6） |
+| `SteelBallBang.Build.cs` | UE Template | 依存モジュールの `ProceduralMeshComponent`（坂の部屋の斜めの壁用）と `GeometryCore`・`GeometryFramework`・`GeometryScriptingCore`（床の穴用）を追加（スレッド『部屋Dの坂の部屋を作る』11/25。`.uproject` の `GeometryScripting` プラグインの有効化も Claude）。`EnhancedInput`・`UMG` は自分で追加。`Slate`・`SlateCore` を追加（カーソルを描くため。スレッド『マウスカーソルの実装』12/4）。`MediaAssets` を追加（能力説明パネルの動画。スレッド『能力説明パネルの作成』12/4）。Niagara（12/6 クリア演出、スレッド『クリア演出を作る』）。`PhysicsCore` を追加（DampPhysMaterial のため。スレッド『Stop ball faster when damping』12/7） |
 
 次の変更は機械的な一括置換で、作者は変えていません（Claude が実行）。
 
@@ -268,7 +268,13 @@ Claude（AI）とのチャットログと git 履歴から、分かる範囲で�
 - 使っていないアセット（Mannequin等）はどのマップからも参照されず、クックされないため削除していない。
 
 ## Windows超低画質設定（Claude, 2026-12-12）
-- Scripts/WindowsLowSpec/（Engine.ini, GameUserSettings.ini, Install-LowSpec.ps1）。Windows低スペックPCで操作感を見るため、パッケージ後に %LOCALAPPDATA%\BallController\Saved\Config\Windows\ へ置く。Default*.ini は変えない（クックのキャッシュを無駄にしない）。60fps固定は t.MaxFPS=60。
+- Scripts/WindowsLowSpec/（Engine.ini, GameUserSettings.ini, Install-LowSpec.ps1）。Windows低スペックPCで操作感を見るため、パッケージ後に %LOCALAPPDATA%\SteelBallBang\Saved\Config\Windows\ へ置く。Default*.ini は変えない（クックのキャッシュを無駄にしない）。60fps固定は t.MaxFPS=60。
+
+## プロジェクト名の変更 BallController → SteelBallBang（Claude, 2026-12-13）
+- プロジェクト・モジュール・フォルダ・`.uproject`・API マクロの名前を一括で置き換えた（作者は変えていない）。
+- アセットの参照は `Config/DefaultEngine.ini` の `[CoreRedirects]`（`/Script/BallController` → `/Script/SteelBallBang`）で引き継ぐ。この行は消さない。
+- 過去の経緯の記述（`SteelBallController` などのクラス名）は、当時の名前のまま残している。
+- ビルド版のセーブデータと設定の保存先が変わる。セーブは引き継がない（古い保存先は残している）。
 
 ## 自分で実装し直したいこと（やることリスト）
 

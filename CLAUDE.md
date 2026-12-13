@@ -16,7 +16,7 @@
 - 指示どおりの方法とどう違うか（利点・欠点）を短く添え、どちらにするかはユーザーが決める
 
 ## コンパイルしてから報告する（2026-11-27 ユーザーの指示）
-- C++ を書いたら、報告の前に Claude が自分でビルドする（`/Users/Shared/Epic Games/UE_5.7/Engine/Build/BatchFiles/Mac/Build.sh BallControllerEditor Mac Development -Project="<uproject>" -waitmutex`）
+- C++ を書いたら、報告の前に Claude が自分でビルドする（`/Users/Shared/Epic Games/UE_5.7/Engine/Build/BatchFiles/Mac/Build.sh SteelBallBangEditor Mac Development -Project="<uproject>" -waitmutex`）
 - コンパイルエラーが出たら、直してからユーザーに報告する。ユーザーにビルドエラーを貼らせない
 - Unity ビルドで .cpp がまとめられるので、無名 namespace やファイル内の定数でも、ほかのファイルと名前がかぶらないようにする
 

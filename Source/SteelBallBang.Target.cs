@@ -1,0 +1,16 @@
+// Author: UE Template（UE が自動生成）
+// Fill out your copyright notice in the Description page of Project Settings.
+
+using UnrealBuildTool;
+using System.Collections.Generic;
+
+public class SteelBallBangTarget : TargetRules
+{
+	public SteelBallBangTarget(TargetInfo Target) : base(Target)
+	{
+		Type = TargetType.Game;
+		DefaultBuildSettings = BuildSettingsVersion.V6;
+
+		ExtraModuleNames.AddRange( new string[] { "SteelBallBang" } );
+	}
+}
