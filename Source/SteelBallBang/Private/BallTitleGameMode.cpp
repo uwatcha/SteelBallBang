@@ -5,6 +5,8 @@
 
 #include "Components/Button.h"
 #include "Engine/World.h"
+#include "Engine/Engine.h"                     // [Claude 12/15]
+#include "GameFramework/GameUserSettings.h"  // [Claude 12/15]
 #include "TimerManager.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -26,6 +28,18 @@ ABallTitleGameMode::ABallTitleGameMode()
 void ABallTitleGameMode::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// [Claude 12/15] フレームレートの上限は 60 に固定（ゲームに FPS の設定はない）。
+	// 上限を入れる前のビルドで遊んだ PC には、上限なし（0）の設定が保存されて残っているので、起動のたびに直す
+	if (UGameUserSettings* Settings = GEngine ? GEngine->GetGameUserSettings() : nullptr)
+	{
+		if (!FMath::IsNearlyEqual(Settings->GetFrameRateLimit(), 60.f))
+		{
+			Settings->SetFrameRateLimit(60.f);
+			Settings->ApplyNonResolutionSettings(); // 画面の大きさ・全画面は触らない
+			Settings->SaveSettings();
+		}
+	}
 
 	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
 	if (!PC || !WidgetClass) return;
@@ -50,6 +64,13 @@ void ABallTitleGameMode::BeginPlay()
 	}
 	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	PC->SetInputMode(Mode);
+
+	// [Claude 12/15] 動作確認用: 起動時の引数 -SBBAutoNewGame があれば、New Game を押したのと同じことをする
+	// （パッケージ版で、タイトル → 本編の切り替えを人の操作なしで試すため）
+	if (FParse::Param(FCommandLine::Get(), TEXT("SBBAutoNewGame")))
+	{
+		StartGame();
+	}
 }
 
 void ABallTitleGameMode::StartGame()

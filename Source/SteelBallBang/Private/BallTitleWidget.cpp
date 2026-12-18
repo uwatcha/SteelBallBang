@@ -9,6 +9,9 @@
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
+#include "Components/Overlay.h"     // [Claude 12/15]
+#include "Components/OverlaySlot.h" // [Claude 12/15]
+#include "BallGraphicsQualityWidget.h" // [Claude 12/15]
 #include "Components/ScaleBox.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
@@ -64,12 +67,31 @@ void UBallTitleWidget::BuildLayout()
 	UBorder* Background = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Background"));
 	Background->SetBrushColor(Data.BackgroundColor);
 	Background->SetPadding(FMargin(80.f, 60.f));
-	Background->SetHorizontalAlignment(HAlign_Center);
-	Background->SetVerticalAlignment(VAlign_Center);
+	// [Claude 12/15] 中央の並びと右下の画質の切り替えを重ねるので、中身は画面いっぱいに広げる
+	Background->SetHorizontalAlignment(HAlign_Fill);
+	Background->SetVerticalAlignment(VAlign_Fill);
 	WidgetTree->RootWidget = Background;
 
+	UOverlay* Layers = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass(), TEXT("Layers"));
+	Background->SetContent(Layers);
+
 	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("Column"));
-	Background->SetContent(Column);
+	if (UOverlaySlot* S = Layers->AddChildToOverlay(Column))
+	{
+		S->SetHorizontalAlignment(HAlign_Center);
+		S->SetVerticalAlignment(VAlign_Center);
+	}
+
+	// [Claude 12/15] 右下: 画質の切り替え
+	UBallGraphicsQualityWidget* Quality = CreateWidget<UBallGraphicsQualityWidget>(this, UBallGraphicsQualityWidget::StaticClass());
+	if (Quality)
+	{
+		if (UOverlaySlot* S = Layers->AddChildToOverlay(Quality))
+		{
+			S->SetHorizontalAlignment(HAlign_Right);
+			S->SetVerticalAlignment(VAlign_Bottom);
+		}
+	}
 
 	// 上: ロゴ（未設定なら仮の文字）
 	UWidget* LogoWidget = nullptr;
