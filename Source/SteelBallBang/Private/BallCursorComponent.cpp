@@ -15,6 +15,9 @@
 #include "Rendering/DrawElements.h"
 #include "UnrealClient.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Framework/Application/IInputProcessor.h"
+#include "Slate/SceneViewport.h"
+#include "Engine/Engine.h"
 #include "Rendering/SlateRenderer.h"
 #include "Styling/AppStyle.h"
 
@@ -227,35 +230,32 @@ void UBallCursorComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 		return;
 	}
 
-	// ゲーム側（CursorController）と同じく、PlayerController からビューポートのピクセル座標でマウスを読む
-	float MouseX = 0.f, MouseY = 0.f;
-	const bool bGotMouse = PC->GetMousePosition(MouseX, MouseY);
-	const FVector2D MousePx(MouseX, MouseY);
-	FVector2D CursorPx = MousePx;
-	int32 SizeX = 0, SizeY = 0;
-	PC->GetViewportSize(SizeX, SizeY);
+	// ゲームの画面（ビューポート）にフォーカスがあるか
+	FIntPoint SizePx;
+	const FSceneViewport* Viewport = GetSceneViewport(SizePx);
+	const bool bViewportFocused = Viewport != nullptr && Viewport->HasFocus();
+	// ほかのウィンドウを触っているときは OS のカーソルを出し、ゲームのカーソルは消す
+	if (bShowSystemCursorOutsideViewport && !bViewportFocused)
+	{
+		SetSystemCursorHidden(PC, false);
+		CursorWidget->SetCursorState(false, FVector2D::ZeroVector, LastAngleDeg, false);
+		return;
+	}
+	if (SizePx.X <= 0 || SizePx.Y <= 0) return;
+
 	// ピクセル → UMG の単位（DPI の倍率で割る）
 	const float ViewportScale = FMath::Max(UWidgetLayoutLibrary::GetViewportScale(this), UE_KINDA_SMALL_NUMBER);
 
-	// ゲームの画面（ビューポート）の上にカーソルがあり、画面にフォーカスがあるか
-	const ULocalPlayer* LocalPlayer = PC->GetLocalPlayer();
-	const FViewport* Viewport = (LocalPlayer && LocalPlayer->ViewportClient) ? LocalPlayer->ViewportClient->Viewport : nullptr;
-	const bool bMouseOnViewport = bGotMouse && Viewport != nullptr && Viewport->HasFocus()
-		&& MousePx.X >= 0.0 && MousePx.Y >= 0.0 && MousePx.X < SizeX && MousePx.Y < SizeY;
-	// 画面の外（閉じるボタンなど）では OS のカーソルを出し、ゲームのカーソルは消す。円に戻すこともしない
-	if (bShowSystemCursorOutsideViewport && !bMouseOnViewport)
-	{
-		SetSystemCursorHidden(PC, false);
-		CursorWidget->SetCursorState(false, MousePx / ViewportScale, LastAngleDeg, false);
-		return;
-	}
+	// 仮想カーソル。マウスの移動量はプリプロセッサが AddMouseDelta で足している（そのときに円にも収めている）
+	// 画面の大きさや外周円の大きさが変わったときのために、ここでも収め直す
+	ClampVirtualCursor();
+	const FVector2D CursorPx = VirtualCursorPx;
 
 	bool bInPoint = false;
 	UReticleWidget* ReticleWidget = FindReticle();
-	const UWidget* Circle = ReticleWidget != nullptr ? ReticleWidget->GetWidgetFromName(ReticleCircleWidgetName) : nullptr;
 	// レティクルの中心は、CursorController と同じく画面の中央
-	const FVector2D CenterPx(SizeX * 0.5, SizeY * 0.5);
-	const FVector2D Offset = MousePx - CenterPx;
+	const FVector2D CenterPx(SizePx.X * 0.5, SizePx.Y * 0.5);
+	const FVector2D Offset = CursorPx - CenterPx;
 	const double Distance = Offset.Size();
 
 	// 向き: レティクルの中心 → カーソル。矢印は上向きに描くので +90 度
@@ -264,35 +264,14 @@ void UBallCursorComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 		LastAngleDeg = FMath::RadiansToDegrees(FMath::Atan2(Offset.Y, Offset.X)) + 90.f + ArrowAngleOffset;
 	}
 
-	if (Circle != nullptr && Circle->GetCachedGeometry().GetLocalSize().X > UE_KINDA_SMALL_NUMBER)
+	double RadiusPx = 0.0;
+	if (ReticleWidget != nullptr && GetCircleRadiusPx(RadiusPx))
 	{
 		bInPoint = ReticleWidget->IsCursorInPoint();
-
-		// 外周円の半径（ピクセル）。円ウィジェットの中心と右端を、マウスと同じビューポートのピクセル座標に直して測る
-		const FGeometry& Geometry = Circle->GetCachedGeometry();
-		const FVector2D LocalSize = Geometry.GetLocalSize();
-		FVector2D CirclePx, EdgePx, UnusedVp;
-		USlateBlueprintLibrary::LocalToViewport(this, Geometry, LocalSize * 0.5, CirclePx, UnusedVp);
-		USlateBlueprintLibrary::LocalToViewport(this, Geometry, FVector2D(LocalSize.X, LocalSize.Y * 0.5), EdgePx, UnusedVp);
-		const double RadiusPx = FVector2D::Distance(CirclePx, EdgePx) * ClampRadiusScale;
-
-		// 凹んだ点（基準点）を外周円の内側に収める。
-		// 先端をカーソルに合わせるときは、凹んだ点はカーソルから「先端→凹んだ点の長さ」だけ中心側にある
-		const double TipToPivotPx = bAlignTipToMouse ? FVector2D::Distance(ArrowTip, ArrowPivot) * ArrowSize * ViewportScale : 0.0;
-		if (bClampToCircle && Distance - TipToPivotPx > RadiusPx && Distance > UE_KINDA_SMALL_NUMBER)
-		{
-			CursorPx = CenterPx + Offset / Distance * (RadiusPx + TipToPivotPx);
-			// OS のカーソルも戻す
-			if (bWarpMouseToCircle)
-			{
-				PC->SetMouseLocation(FMath::RoundToInt(CursorPx.X), FMath::RoundToInt(CursorPx.Y));
-			}
-		}
-
 		if (bShowCursorDebug)
 		{
-			SB_SCREEN(FColor::Orange, FString::Printf(TEXT("BallCursor: Mouse(px) %s  ScreenCenter(px) %s  CircleCenter(px) %s  Radius(px) %.0f  Scale %.2f"),
-				*MousePx.ToString(), *CenterPx.ToString(), *CirclePx.ToString(), RadiusPx, ViewportScale));
+			SB_SCREEN(FColor::Orange, FString::Printf(TEXT("BallCursor: Virtual(px) %s  ScreenCenter(px) %s  Radius(px) %.0f  Scale %.2f"),
+				*CursorPx.ToString(), *CenterPx.ToString(), RadiusPx, ViewportScale));
 		}
 	}
 	else
@@ -303,6 +282,142 @@ void UBallCursorComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	CursorWidget->SetCursorState(bHasLook, CursorPx / ViewportScale, LastAngleDeg, bInPoint);
 }
 
+// ====== 仮想カーソル ======
+
+/// マウスの移動量を UBallCursorComponent に渡すだけの Slate の入力プリプロセッサ。入力は横取りしない（false を返す）
+class FBallCursorInputProcessor : public IInputProcessor
+{
+public:
+	explicit FBallCursorInputProcessor(UBallCursorComponent* InOwner) : Owner(InOwner) {}
+
+	virtual void Tick(const float DeltaTime, FSlateApplication& SlateApp, TSharedRef<ICursor> Cursor) override {}
+
+	virtual bool HandleMouseMoveEvent(FSlateApplication& SlateApp, const FPointerEvent& MouseEvent) override
+	{
+		// Windows のゲーム中（Raw Input）でも Mac でも、ここには OS から届いた移動量がそのまま入っている
+		if (UBallCursorComponent* Component = Owner.Get())
+		{
+			Component->AddMouseDelta(FVector2D(MouseEvent.GetCursorDelta()));
+		}
+		return false;
+	}
+
+	virtual const TCHAR* GetDebugName() const override { return TEXT("BallCursorInputProcessor"); }
+
+private:
+	TWeakObjectPtr<UBallCursorComponent> Owner;
+};
+
+const FSceneViewport* UBallCursorComponent::GetSceneViewport(FIntPoint& OutSizePx) const
+{
+	OutSizePx = FIntPoint::ZeroValue;
+	const APlayerController* PC = Cast<APlayerController>(GetOwner());
+	const ULocalPlayer* LocalPlayer = PC ? PC->GetLocalPlayer() : nullptr;
+	const UGameViewportClient* ViewportClient = LocalPlayer ? LocalPlayer->ViewportClient.Get() : nullptr;
+	const FSceneViewport* Viewport = ViewportClient ? ViewportClient->GetGameViewport() : nullptr;
+	if (Viewport != nullptr) OutSizePx = Viewport->GetSizeXY();
+	return Viewport;
+}
+
+bool UBallCursorComponent::GetCircleRadiusPx(double& OutRadiusPx)
+{
+	UReticleWidget* ReticleWidget = FindReticle();
+	const UWidget* Circle = ReticleWidget != nullptr ? ReticleWidget->GetWidgetFromName(ReticleCircleWidgetName) : nullptr;
+	if (Circle == nullptr || Circle->GetCachedGeometry().GetLocalSize().X <= UE_KINDA_SMALL_NUMBER) return false;
+	// 外周円の中心と右端を、ビューポートのピクセル座標に直して測る
+	const FGeometry& Geometry = Circle->GetCachedGeometry();
+	const FVector2D LocalSize = Geometry.GetLocalSize();
+	FVector2D CirclePx, EdgePx, UnusedVp;
+	USlateBlueprintLibrary::LocalToViewport(this, Geometry, LocalSize * 0.5, CirclePx, UnusedVp);
+	USlateBlueprintLibrary::LocalToViewport(this, Geometry, FVector2D(LocalSize.X, LocalSize.Y * 0.5), EdgePx, UnusedVp);
+	OutRadiusPx = FVector2D::Distance(CirclePx, EdgePx) * ClampRadiusScale;
+	return true;
+}
+
+void UBallCursorComponent::ClampVirtualCursor()
+{
+	FIntPoint SizePx;
+	if (GetSceneViewport(SizePx) == nullptr || SizePx.X <= 0 || SizePx.Y <= 0) return;
+	const FVector2D CenterPx(SizePx.X * 0.5, SizePx.Y * 0.5);
+	if (!bVirtualCursorReady)
+	{
+		// 最初は画面の中央（レティクルの中心点 = Force がかからない位置）から始める
+		VirtualCursorPx = CenterPx;
+		bVirtualCursorReady = true;
+	}
+
+	// 画面の外には出さない
+	VirtualCursorPx.X = FMath::Clamp(VirtualCursorPx.X, 0.0, SizePx.X - 1.0);
+	VirtualCursorPx.Y = FMath::Clamp(VirtualCursorPx.Y, 0.0, SizePx.Y - 1.0);
+
+	double RadiusPx = 0.0;
+	if (!bClampToCircle || !GetCircleRadiusPx(RadiusPx)) return;
+
+	// 凹んだ点（基準点）を外周円の内側に収める。
+	// 先端をカーソルに合わせるときは、凹んだ点はカーソルから「先端→凹んだ点の長さ」だけ中心側にある
+	const float ViewportScale = FMath::Max(UWidgetLayoutLibrary::GetViewportScale(this), UE_KINDA_SMALL_NUMBER);
+	const double TipToPivotPx = bAlignTipToMouse ? FVector2D::Distance(ArrowTip, ArrowPivot) * ArrowSize * ViewportScale : 0.0;
+	const FVector2D Offset = VirtualCursorPx - CenterPx;
+	const double Distance = Offset.Size();
+	if (Distance - TipToPivotPx > RadiusPx && Distance > UE_KINDA_SMALL_NUMBER)
+	{
+		VirtualCursorPx = CenterPx + Offset / Distance * (RadiusPx + TipToPivotPx);
+	}
+}
+
+void UBallCursorComponent::AddMouseDelta(const FVector2D& AbsoluteDelta)
+{
+	const APlayerController* PC = Cast<APlayerController>(GetOwner());
+	if (PC == nullptr || !PC->IsLocalController()) return;
+	// 一時停止中（メニュー）やゴール後は動かさない。ほかのウィンドウを触っているときも動かさない
+	if (PC->IsPaused() || bForceHidden) return;
+	FIntPoint SizePx;
+	const FSceneViewport* Viewport = GetSceneViewport(SizePx);
+	if (Viewport == nullptr || !Viewport->HasFocus() || SizePx.X <= 0) return;
+
+	// 絶対座標の移動量 → ビューポートのピクセル（AbsoluteToViewport で 2 点を直した差。DPI やフルスクリーンの解像度の違いも含めて直る）
+	FVector2D Px0, Px1, UnusedVp;
+	USlateBlueprintLibrary::AbsoluteToViewport(this, FVector2D::ZeroVector, Px0, UnusedVp);
+	USlateBlueprintLibrary::AbsoluteToViewport(this, AbsoluteDelta, Px1, UnusedVp);
+	const FVector2D PxDelta = Px1 - Px0;
+
+	if (!bVirtualCursorReady) ClampVirtualCursor();
+	VirtualCursorPx += PxDelta * CursorSensitivity;
+	ClampVirtualCursor();
+}
+
+bool UBallCursorComponent::GetCursorViewportPosition(FVector2D& OutPx) const
+{
+	FIntPoint SizePx;
+	const FSceneViewport* Viewport = GetSceneViewport(SizePx);
+	if (!bVirtualCursorReady || Viewport == nullptr)
+	{
+		OutPx = FVector2D(SizePx.X * 0.5, SizePx.Y * 0.5);
+		return false;
+	}
+	OutPx = VirtualCursorPx;
+	return Viewport->HasFocus();
+}
+
+FVector2D UBallCursorComponent::GetGameCursorAbsolutePosition(const UObject* WorldContextObject)
+{
+	const UWorld* World = GEngine ? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::ReturnNull) : nullptr;
+	const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	const UBallCursorComponent* Component = PC ? PC->FindComponentByClass<UBallCursorComponent>() : nullptr;
+	FIntPoint SizePx;
+	const FSceneViewport* Viewport = Component ? Component->GetSceneViewport(SizePx) : nullptr;
+	if (Component != nullptr && Component->bVirtualCursorReady && Viewport != nullptr && SizePx.X > 0 && SizePx.Y > 0)
+	{
+		// ビューポートのピクセル → 絶対座標。外周円の半径を測る LocalToViewport（AbsoluteToViewport）の逆の変換を使う
+		// （FSceneViewport のジオメトリで直すと、Mac の PIE で数百 px ずれた。2026-12-18）
+		FVector2D Absolute;
+		USlateBlueprintLibrary::ScreenToWidgetAbsolute(WorldContextObject, Component->VirtualCursorPx, Absolute, false);
+		return Absolute;
+	}
+	// 仮想カーソルがない（タイトル画面など）ときは、OS のマウス位置
+	return FSlateApplication::IsInitialized() ? FVector2D(FSlateApplication::Get().GetCursorPos()) : FVector2D::ZeroVector;
+}
+
 void UBallCursorComponent::BeginPlay()
 {
 	Super::BeginPlay();
@@ -310,6 +425,13 @@ void UBallCursorComponent::BeginPlay()
 	if (ABallGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<ABallGameMode>() : nullptr)
 	{
 		RespawnedHandle = GameMode->OnPlayerRespawned.AddUObject(this, &UBallCursorComponent::HandlePlayerRespawned);
+	}
+	// マウスの移動量を受け取る
+	const APlayerController* PC = Cast<APlayerController>(GetOwner());
+	if (PC != nullptr && PC->IsLocalController() && FSlateApplication::IsInitialized())
+	{
+		InputProcessor = MakeShared<FBallCursorInputProcessor>(this);
+		FSlateApplication::Get().RegisterInputPreProcessor(InputProcessor);
 	}
 }
 
@@ -328,17 +450,11 @@ void UBallCursorComponent::HandlePlayerRespawned(AController* Controller)
 
 void UBallCursorComponent::ResetMouseToCenter()
 {
-	APlayerController* PC = Cast<APlayerController>(GetOwner());
-	if (PC == nullptr || !PC->IsLocalController()) return;
-	// ほかのウィンドウを触っているときにカーソルを奪わないよう、ゲーム画面にフォーカスがあるときだけ動かす
-	const ULocalPlayer* LocalPlayer = PC->GetLocalPlayer();
-	const FViewport* Viewport = (LocalPlayer && LocalPlayer->ViewportClient) ? LocalPlayer->ViewportClient->Viewport : nullptr;
-	if (Viewport == nullptr || !Viewport->HasFocus()) return;
-	int32 SizeX = 0, SizeY = 0;
-	PC->GetViewportSize(SizeX, SizeY);
-	if (SizeX <= 0 || SizeY <= 0) return;
-	// レティクルの中心は、CursorController と同じく画面の中央
-	PC->SetMouseLocation(SizeX / 2, SizeY / 2);
+	// 仮想カーソルを画面の中央（レティクルの中心）に戻す。OS のカーソルは動かさない
+	FIntPoint SizePx;
+	if (GetSceneViewport(SizePx) == nullptr || SizePx.X <= 0 || SizePx.Y <= 0) return;
+	VirtualCursorPx = FVector2D(SizePx.X * 0.5, SizePx.Y * 0.5);
+	bVirtualCursorReady = true;
 }
 
 void UBallCursorComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -352,6 +468,11 @@ void UBallCursorComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		}
 	}
 	RespawnedHandle.Reset();
+	if (InputProcessor.IsValid() && FSlateApplication::IsInitialized())
+	{
+		FSlateApplication::Get().UnregisterInputPreProcessor(InputProcessor);
+	}
+	InputProcessor.Reset();
 	if (APlayerController* PC = Cast<APlayerController>(GetOwner()))
 	{
 		SetSystemCursorHidden(PC, false);

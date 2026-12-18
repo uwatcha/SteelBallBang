@@ -9,7 +9,7 @@
 #include "ReticleWidget.h"
 #include "MyPrimaryDataAsset.h"
 #include "BallLog.h"
-#include "Blueprint/WidgetLayoutLibrary.h" // [Claude] GetMousePositionOnPlatform
+#include "BallCursorComponent.h" // [Claude] 仮想カーソルの位置を読む（2026-12-18）
 #include "string"
 
 
@@ -216,14 +216,19 @@ void ACursorController::ApplyTuningData()
 }
 
 // レティクルからのカーソルの座標へのベクトルを返す
-// [User + Claude] SpeedRate とサークル内のカーブの分岐は Claude
+// [User + Claude] SpeedRate とサークル内のカーブの分岐、仮想カーソルの位置を読む部分は Claude
 void ACursorController::UpdateCursorVector()
 {
 	// カーソルのスクリーン座標を取得する
 	FVector2D cursorPosition;
 	
 	// カーソルが画面内にあるかどうか
-	const bool bIsCursorInScreen = GetMousePosition(cursorPosition.X, cursorPosition.Y);
+	// [Claude] 2026-12-18: OS のマウス位置ではなく、BallCursorComponent の仮想カーソルの位置を読む（Windows でカーソルが止まる対策）。
+	// [Claude] コンポーネントがなければ、今までどおり OS のマウス位置
+	const UBallCursorComponent* GameCursor = FindComponentByClass<UBallCursorComponent>();
+	const bool bIsCursorInScreen = GameCursor != nullptr
+		? GameCursor->GetCursorViewportPosition(cursorPosition)
+		: GetMousePosition(cursorPosition.X, cursorPosition.Y);
 	
 	// レティクルからのカーソルの相対ベクトルを計算する
 	FVector2D reticlePosition = ScreenCenterPosition;
@@ -330,7 +335,8 @@ float ACursorController::GetCursorDistanceRatio() const
 	const FVector2D LocalSize = Geometry.GetLocalSize();
 	const float Radius = LocalSize.X * 0.5f;
 	if (Radius <= UE_KINDA_SMALL_NUMBER) return -1.f;
-	const FVector2D LocalCursor = Geometry.AbsoluteToLocal(UWidgetLayoutLibrary::GetMousePositionOnPlatform());
+	// 2026-12-18: OS のマウス位置ではなく、仮想カーソルの位置（なければ OS のマウス位置）
+	const FVector2D LocalCursor = Geometry.AbsoluteToLocal(UBallCursorComponent::GetGameCursorAbsolutePosition(this));
 	return FVector2D::Distance(LocalCursor, LocalSize * 0.5f) / Radius;
 }
 // [Claude] ここまで
