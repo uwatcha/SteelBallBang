@@ -73,6 +73,8 @@ void ABallMagnetRail::BeginPlay()
 	Super::BeginPlay();
 
 	BuildSamples();
+	// [Claude 12/15] 保存済みのメッシュではなく、今の設定（MeshSpacing など）で作り直す
+	BuildRailMesh();
 
 	if (TuningData == nullptr && bShowLightning)
 	{
@@ -255,11 +257,20 @@ float ABallMagnetRail::GetClingHeight(float BallRadius) const
 
 void ABallMagnetRail::BuildTube(int32 Section, float Radius, const TArray<FVector>& Offsets, bool bCollision, bool bVisible)
 {
-	const int32 Rings = SamplePositions.Num();
-	if (Rings < 2) return;
-	const bool bUseOffsets = Offsets.Num() == Rings;
+	const int32 NumSamples = SamplePositions.Num();
+	if (NumSamples < 2) return;
+	const bool bUseOffsets = Offsets.Num() == NumSamples;
 
-	const int32 Sides = FMath::Clamp(RailSides, 3, 64);
+	// [Claude 12/15] 軽量化: 管の輪は MeshSpacing ごと（向きの計算の SampleSpacing より粗くてよい）。
+	// 使うサンプルの番号を間引いて選ぶ（最後のサンプルは必ず入れる）
+	const int32 Stride = FMath::Max(1, FMath::RoundToInt(MeshSpacing / FMath::Max(1.f, SampleStep)));
+	TArray<int32> RingSample;
+	for (int32 I = 0; I < NumSamples - 1; I += Stride) RingSample.Add(I);
+	RingSample.Add(NumSamples - 1);
+	const int32 Rings = RingSample.Num();
+
+	// [Claude 12/15] 見えない当たり判定の管は、角を少なくしてよい（接地の判定にだけ使う）
+	const int32 Sides = FMath::Clamp(bVisible ? RailSides : CollisionSides, 3, 64);
 	const FTransform& ToWorld = RailMesh->GetComponentTransform();
 
 	// 管の中心の道筋と、その向き・上方向
@@ -271,13 +282,15 @@ void ABallMagnetRail::BuildTube(int32 Section, float Radius, const TArray<FVecto
 	Ups.SetNum(Rings);
 	for (int32 R = 0; R < Rings; ++R)
 	{
-		Centers[R] = SamplePositions[R] + (bUseOffsets ? Offsets[R] : FVector::ZeroVector);
+		const int32 I = RingSample[R];
+		Centers[R] = SamplePositions[I] + (bUseOffsets ? Offsets[I] : FVector::ZeroVector);
 	}
 	for (int32 R = 0; R < Rings; ++R)
 	{
-		FVector T = bUseOffsets ? (Centers[FMath::Min(R + 1, Rings - 1)] - Centers[FMath::Max(R - 1, 0)]).GetSafeNormal() : SampleTangents[R];
-		if (T.IsNearlyZero()) T = SampleTangents[R];
-		FVector Up = SampleNormals[R] - T * FVector::DotProduct(SampleNormals[R], T);
+		const int32 I = RingSample[R];
+		FVector T = bUseOffsets ? (Centers[FMath::Min(R + 1, Rings - 1)] - Centers[FMath::Max(R - 1, 0)]).GetSafeNormal() : SampleTangents[I];
+		if (T.IsNearlyZero()) T = SampleTangents[I];
+		FVector Up = SampleNormals[I] - T * FVector::DotProduct(SampleNormals[I], T);
 		Up = Up.GetSafeNormal();
 		if (Up.IsNearlyZero()) Up = FVector::CrossProduct(T, FVector::RightVector).GetSafeNormal();
 		Tangents[R] = T;
@@ -297,7 +310,7 @@ void ABallMagnetRail::BuildTube(int32 Section, float Radius, const TArray<FVecto
 			const FVector Dir = Ups[R].RotateAngleAxis(360.f * S / Sides, Tangents[R]);
 			Vertices.Add(ToWorld.InverseTransformPosition(Centers[R] + Dir * Radius));
 			Normals.Add(ToWorld.InverseTransformVectorNoScale(Dir));
-			UVs.Add(FVector2D(static_cast<float>(S) / Sides, SampleStep * R / 100.f));
+			UVs.Add(FVector2D(static_cast<float>(S) / Sides, SampleStep * RingSample[R] / 100.f));
 		}
 	}
 	for (int32 R = 0; R < Rings - 1; ++R)

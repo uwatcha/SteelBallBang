@@ -3,6 +3,7 @@
 
 #include "BallPauseMenuWidget.h"
 #include "BallSaveSubsystem.h" // [Claude 12/12]
+#include "BallGraphicsQualityWidget.h" // [Claude 12/15]
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -89,6 +90,17 @@ void UBallPauseMenuWidget::BuildLayout()
 			S->SetHorizontalAlignment(HAlign_Right);
 			S->SetVerticalAlignment(VAlign_Top);
 			S->SetPadding(FMargin(0.f, Content.QuitMargin, Content.QuitMargin, 0.f));
+		}
+	}
+
+	// [Claude 12/15] 右下: 画質の切り替え
+	if (UBallGraphicsQualityWidget* Quality = CreateWidget<UBallGraphicsQualityWidget>(this, UBallGraphicsQualityWidget::StaticClass()))
+	{
+		if (UOverlaySlot* S = Layers->AddChildToOverlay(Quality))
+		{
+			S->SetHorizontalAlignment(HAlign_Right);
+			S->SetVerticalAlignment(VAlign_Bottom);
+			S->SetPadding(FMargin(0.f, 0.f, Content.QuitMargin, Content.QuitMargin));
 		}
 	}
 

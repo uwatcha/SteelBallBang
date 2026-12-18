@@ -154,7 +154,7 @@ protected:
 
 	// 管の断面の角の数（多いほど丸い）
 	UPROPERTY(EditAnywhere, Category="Rail", meta=(ClampMin="3", ClampMax="64"))
-	int32 RailSides = 12;
+	int32 RailSides = 8; // [Claude 12/15] 軽量化のため 12 から 8 に
 
 	// 管のマテリアル（空ならエンジンの BasicShapeMaterial）
 	UPROPERTY(EditAnywhere, Category="Rail")
@@ -168,6 +168,12 @@ protected:
 	// レールの向き（吸い付く位置の基準）や管の形を計算する間隔 (cm)。小さいほどなめらか
 	UPROPERTY(EditAnywhere, Category="Rail", AdvancedDisplay, meta=(ClampMin="2.0"))
 	float SampleSpacing = 20.f;
+
+	// [Claude 12/15] 軽量化: 管のメッシュ（見た目・当たり判定）の輪の間隔 (cm)。SampleSpacing より粗くてよい（吸い付きの計算は SampleSpacing のまま）。定数（エディタの値は使わない）
+	static constexpr float MeshSpacing = 60.f;
+
+	// [Claude 12/15] 軽量化: 見えない当たり判定の管の断面の角の数（接地の判定にだけ使うので少なくてよい）。定数
+	static constexpr int32 CollisionSides = 6;
 
 	// ===== 吸い付き =====
 

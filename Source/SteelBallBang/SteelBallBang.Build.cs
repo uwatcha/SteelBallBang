@@ -11,7 +11,7 @@ public class SteelBallBang : ModuleRules
 	
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "UMG", "ProceduralMeshComponent", "GeometryCore", "GeometryFramework", "GeometryScriptingCore" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore", "MediaAssets", "Niagara", "PhysicsCore" }); // [Claude] BallCursorComponent でカーソルを描くため。MediaAssets は能力説明パネルの動画（BallAbilityPanelWidget）。Niagara はクリア演出の花火（BallGoal、12/6）。PhysicsCore は DampPhysMaterial の UPhysicalMaterial（12/7）
+		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore", "MediaAssets", "Niagara", "PhysicsCore", "RHI", "RenderCore" }); // [Claude] BallCursorComponent でカーソルを描くため。MediaAssets は能力説明パネルの動画（BallAbilityPanelWidget）。Niagara はクリア演出の花火（BallGoal、12/6）。PhysicsCore は DampPhysMaterial の UPhysicalMaterial（12/7）。RHI・RenderCore は負荷の記録 BallPerfLogSubsystem（12/15）
 
 		// Uncomment if you are using Slate UI
 		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
