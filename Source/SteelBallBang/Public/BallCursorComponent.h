@@ -252,6 +252,11 @@ private:
 	bool bCursorHidden = false;
 	bool bForceHidden = false;
 
+	// プレイ中のマウスの設定（OS のカーソルなし・キャプチャ・Raw Input）にしているか
+	bool bGameplayMouseMode = false;
+	// プレイ中かどうかで、OS のカーソルの表示とマウスのキャプチャを切り替える
+	void SetGameplayMouseMode(APlayerController* PC, bool bGameplay);
+
 	UReticleWidget* FindReticle();
 	void SetSystemCursorHidden(APlayerController* PC, bool bHidden);
 };

@@ -17,6 +17,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Application/IInputProcessor.h"
 #include "Slate/SceneViewport.h"
+#include "Widgets/SViewport.h"
 #include "Engine/Engine.h"
 #include "Rendering/SlateRenderer.h"
 #include "Styling/AppStyle.h"
@@ -215,6 +216,7 @@ void UBallCursorComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	// ゴールに入ったあとは、ゲームのカーソルも OS のカーソルも出さない
 	if (bForceHidden)
 	{
+		SetGameplayMouseMode(PC, false);
 		SetSystemCursorHidden(PC, true);
 		CursorWidget->SetCursorState(false, FVector2D::ZeroVector, LastAngleDeg, false);
 		return;
@@ -226,6 +228,7 @@ void UBallCursorComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	SetSystemCursorHidden(PC, bHide);
 	if (bPaused)
 	{
+		SetGameplayMouseMode(PC, false);
 		CursorWidget->SetCursorState(false, FVector2D::ZeroVector, LastAngleDeg, false);
 		return;
 	}
@@ -237,11 +240,15 @@ void UBallCursorComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	// ほかのウィンドウを触っているときは OS のカーソルを出し、ゲームのカーソルは消す
 	if (bShowSystemCursorOutsideViewport && !bViewportFocused)
 	{
+		SetGameplayMouseMode(PC, false);
 		SetSystemCursorHidden(PC, false);
 		CursorWidget->SetCursorState(false, FVector2D::ZeroVector, LastAngleDeg, false);
 		return;
 	}
 	if (SizePx.X <= 0 || SizePx.Y <= 0) return;
+
+	// プレイ中は、OS のカーソルを画面に閉じ込めて Raw Input にする（移動量が画面の端で止まらないように）
+	SetGameplayMouseMode(PC, bViewportFocused);
 
 	// ピクセル → UMG の単位（DPI の倍率で割る）
 	const float ViewportScale = FMath::Max(UWidgetLayoutLibrary::GetViewportScale(this), UE_KINDA_SMALL_NUMBER);
@@ -283,6 +290,33 @@ void UBallCursorComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 }
 
 // ====== 仮想カーソル ======
+
+void UBallCursorComponent::SetGameplayMouseMode(APlayerController* PC, bool bGameplay)
+{
+	if (PC == nullptr) return;
+	if (bGameplayMouseMode == bGameplay) return;
+	bGameplayMouseMode = bGameplay;
+
+	// プレイ中は OS のカーソルを出さない設定にする（FPS などと同じ標準のやり方）。
+	// bShowMouseCursor が true のままだと、エンジンは Raw Input（High Precision Mouse）にしないので、
+	// 隠れた OS のカーソルが画面の端に着いたところで移動量が届かなくなり、仮想カーソルが途中で止まる（2026-12-18）
+	PC->SetShowMouseCursor(!bGameplay);
+	if (!bGameplay) return;
+
+	// 一時停止メニューなどから戻ったときは、マウスのキャプチャが外れているので取り直す
+	// （FSceneViewport::AcquireFocusAndCapture と同じ処理を、LocalPlayer の Slate の操作として頼む）
+	ULocalPlayer* LocalPlayer = PC->GetLocalPlayer();
+	UGameViewportClient* ViewportClient = LocalPlayer ? LocalPlayer->ViewportClient.Get() : nullptr;
+	TSharedPtr<SViewport> ViewportWidget = ViewportClient ? ViewportClient->GetGameViewportWidget() : nullptr;
+	if (ViewportWidget.IsValid())
+	{
+		const TSharedRef<SViewport> ViewportWidgetRef = ViewportWidget.ToSharedRef();
+		LocalPlayer->GetSlateOperations()
+			.CaptureMouse(ViewportWidgetRef)
+			.UseHighPrecisionMouseMovement(ViewportWidgetRef)
+			.LockMouseToWidget(ViewportWidgetRef);
+	}
+}
 
 /// マウスの移動量を UBallCursorComponent に渡すだけの Slate の入力プリプロセッサ。入力は横取りしない（false を返す）
 class FBallCursorInputProcessor : public IInputProcessor
