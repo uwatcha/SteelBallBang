@@ -36,7 +36,10 @@ ABallMagnetRail::ABallMagnetRail()
 	Spline = CreateDefaultSubobject<USplineComponent>(TEXT("Spline"));
 	SetRootComponent(Spline);
 
-	RailMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("RailMesh"));
+	// [Claude 12/19] 管の頂点データは保存しない（bTransient）・コピーの文字データにも書き出さない（RF_TextExportTransient）。
+	// 保存するとレール1本で 100MB 規模になり、読み込みのメモリ・パッケージの大きさ・エディタの複製（固まる）に響くため
+	RailMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("RailMesh"), true);
+	RailMesh->SetFlags(RF_TextExportTransient);
 	RailMesh->SetupAttachment(Spline);
 	RailMesh->bUseComplexAsSimpleCollision = true;
 	// [12/6] 球を物理で止めることはしない（見えない床は計算で支える）。接地の判定（Visibility）にだけ反応させる
@@ -66,6 +69,17 @@ void ABallMagnetRail::OnConstruction(const FTransform& Transform)
 	SnapEndsToLinked();
 	BuildSamples();
 	BuildRailMesh();
+}
+
+void ABallMagnetRail::PostRegisterAllComponents()
+{
+	Super::PostRegisterAllComponents();
+	// [Claude 12/19] 管のメッシュは保存しないので、読み込んだ直後でまだ空なら作る
+	if (RailMesh && RailMesh->GetNumSections() == 0 && !HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject))
+	{
+		BuildSamples();
+		BuildRailMesh();
+	}
 }
 
 void ABallMagnetRail::BeginPlay()

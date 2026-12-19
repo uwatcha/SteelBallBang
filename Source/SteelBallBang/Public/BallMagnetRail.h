@@ -123,14 +123,16 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void PostRegisterAllComponents() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	// レールの道筋。点を足して（Alt + ドラッグ）曲げる。ループも作れる
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Rail")
 	TObjectPtr<USplineComponent> Spline;
 
-	// レールの管の見た目（OnConstruction で作り直す）
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Rail")
+	// レールの管の見た目（OnConstruction で作り直す）。
+	// [Claude 12/19] 頂点データが 100MB 規模になるので、保存もコピーもしない（Transient・RF_TextExportTransient）。読み込み後は PostRegisterAllComponents で作る
+	UPROPERTY(VisibleAnywhere, Transient, BlueprintReadOnly, Category="Rail")
 	TObjectPtr<UProceduralMeshComponent> RailMesh;
 
 	// ===== 見た目 =====
