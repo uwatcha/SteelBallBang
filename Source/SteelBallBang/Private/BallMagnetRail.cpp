@@ -18,6 +18,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 #include "DrawDebugHelpers.h"
+#include "BallSparkComponent.h" // [Claude 12/19]
 
 TWeakObjectPtr<ABallMagnetRail> ABallMagnetRail::ClingingRail;
 
@@ -115,6 +116,14 @@ void ABallMagnetRail::BeginPlay()
 		LightningComponent->SetMaterial(1, GlowMID);
 	}
 	Random.GenerateNewSeed();
+
+	// [Claude 12/19] 小さい⚡。マテリアルは雷と同じもの
+	SparkComponent = NewObject<UBallSparkComponent>(this, TEXT("RailSpark"), RF_Transient);
+	if (LightningMaterial)
+	{
+		SparkComponent->Material = LightningMaterial;
+	}
+	SparkComponent->RegisterComponent();
 }
 
 void ABallMagnetRail::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -131,6 +140,7 @@ void ABallMagnetRail::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 	UpdateCling(DeltaTime);
 	UpdateLightning(DeltaTime);
+	UpdateSparks(DeltaTime);
 	DrawSafeZoneInEditor();
 	DrawRailMarkers();
 }
@@ -1159,4 +1169,34 @@ void ABallMagnetRail::UpdateLightning(float DeltaTime)
 	};
 	BuildSection(0, TuningData->MFLightningWidth * Boost, CoreMID, TuningData->MFLightningOpacity * Boost);
 	BuildSection(1, TuningData->MFLightningGlowWidth * Boost, GlowMID, TuningData->MFLightningGlowOpacity * Boost);
+}
+
+// [Claude 12/19] 小さい⚡。レール上のランダムな位置で、カメラから見てレールの横（管と重ならない縁の外）から、
+// レールと直角の外向きに出す
+void ABallMagnetRail::UpdateSparks(float DeltaTime)
+{
+	if (SparkComponent == nullptr || TuningData == nullptr || Spline == nullptr) return;
+	const float Length = Spline->GetSplineLength();
+	// カメラから見た管の縁までの、中心線からの距離（2本のパイプなら、外側のパイプの外の縁）
+	const float EdgeRadius = bTwinPipes ? (PipeSpacing * 0.5f + PipeRadius) : RailRadius;
+	const float PipeHeight = bTwinPipes ? GetPipeCenterHeight() : 0.f;
+
+	SparkComponent->UpdateSparks(DeltaTime, TuningData->RailSpark, bShowSparks && Length > 0.f, FVector::ZeroVector,
+		[this, Length, EdgeRadius, PipeHeight](const FVector& CameraLocation, FVector& OutOrigin, FVector& OutDir)
+		{
+			const float D = Random.FRandRange(0.f, Length);
+			const FVector Tangent = Spline->GetDirectionAtDistanceAlongSpline(D, ESplineCoordinateSpace::World);
+			FVector Center = Spline->GetLocationAtDistanceAlongSpline(D, ESplineCoordinateSpace::World);
+			if (bTwinPipes)
+			{
+				Center += GetClingNormal(D, Tangent) * PipeHeight;
+			}
+			// カメラから見て、レールと直角の横向き
+			FVector Side = FVector::CrossProduct(Tangent, (CameraLocation - Center).GetSafeNormal());
+			if (!Side.Normalize()) return false; // レールをまっすぐ正面から見ている
+			if (Random.FRand() < 0.5f) Side = -Side;
+			OutOrigin = Center + Side * EdgeRadius;
+			OutDir = Side;
+			return true;
+		});
 }

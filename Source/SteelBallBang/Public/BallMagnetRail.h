@@ -19,6 +19,7 @@
 #include "BallMagnetRail.generated.h"
 
 class USplineComponent;
+class UBallSparkComponent; // [12/19]
 class UProceduralMeshComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
@@ -317,6 +318,12 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Rail|Lightning", meta=(ClampMin="0.0"))
 	float ClingLightningBoost = 1.5f;
 
+	// ===== 小さい⚡ [12/19] =====
+
+	// レールから小さい⚡を出す（MF で吸い付けるヒント）。形・間隔などは TuningData の Rail|Spark（RailSpark）で調整する
+	UPROPERTY(EditAnywhere, Category="Rail|Spark")
+	bool bShowSparks = true;
+
 	// ===== 形を部品で作る =====
 
 	// [12/6] オン: Segments の並びからスプラインの点を作り直す（スプラインの点を手で動かしても上書きされる）。
@@ -376,6 +383,9 @@ private:
 	// 雷を描くメッシュ（BeginPlay で作る）。セクション 0 = 芯、1 = 外側の光
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> LightningComponent;
+	// [12/19] 小さい⚡（BeginPlay で作る）
+	UPROPERTY(Transient)
+	TObjectPtr<UBallSparkComponent> SparkComponent;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> CoreMID;
 	UPROPERTY(Transient)
@@ -434,4 +444,6 @@ private:
 	void UpdateCling(float DeltaTime);
 	void Release();
 	void UpdateLightning(float DeltaTime);
+	// [12/19] 小さい⚡を出す・動かす
+	void UpdateSparks(float DeltaTime);
 };
