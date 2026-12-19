@@ -99,6 +99,15 @@ void UBallSparkComponent::UpdateSparks(float DeltaTime, const FBallSparkSettings
 			{
 				FVector Origin, Dir;
 				if (!MakeSpawn(CameraLocation, Origin, Dir) || !Dir.Normalize()) continue;
+				if (Settings.AngleRandom > 0.f)
+				{
+					// カメラから見た面の上で傾ける（視線の向きを軸に回す）
+					const FVector ViewAxis = (Origin - CameraLocation).GetSafeNormal();
+					if (!ViewAxis.IsNearlyZero())
+					{
+						Dir = Dir.RotateAngleAxis(Random.FRandRange(-Settings.AngleRandom, Settings.AngleRandom), ViewAxis);
+					}
+				}
 				FSpark& S = Sparks.AddDefaulted_GetRef();
 				S.Offset = Origin - Anchor;
 				S.Dir = Dir;

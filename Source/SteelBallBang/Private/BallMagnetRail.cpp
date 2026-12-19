@@ -1171,7 +1171,7 @@ void ABallMagnetRail::UpdateLightning(float DeltaTime)
 	BuildSection(1, TuningData->MFLightningGlowWidth * Boost, GlowMID, TuningData->MFLightningGlowOpacity * Boost);
 }
 
-// [Claude 12/19] 小さい⚡。レール上のランダムな位置で、カメラから見てレールの横（管と重ならない縁の外）から、
+// [Claude 12/19] 小さい⚡（MF で吸い付けるレールだけ）。レール上のランダムな位置で、カメラから見てレールの横（管と重ならない縁の外）から、
 // レールと直角の外向きに出す
 void ABallMagnetRail::UpdateSparks(float DeltaTime)
 {
@@ -1181,7 +1181,7 @@ void ABallMagnetRail::UpdateSparks(float DeltaTime)
 	const float EdgeRadius = bTwinPipes ? (PipeSpacing * 0.5f + PipeRadius) : RailRadius;
 	const float PipeHeight = bTwinPipes ? GetPipeCenterHeight() : 0.f;
 
-	SparkComponent->UpdateSparks(DeltaTime, TuningData->RailSpark, bShowSparks && Length > 0.f, FVector::ZeroVector,
+	SparkComponent->UpdateSparks(DeltaTime, TuningData->RailSpark, bShowSparks && bAllowMagnetCling && Length > 0.f, FVector::ZeroVector,
 		[this, Length, EdgeRadius, PipeHeight](const FVector& CameraLocation, FVector& OutOrigin, FVector& OutDir)
 		{
 			const float D = Random.FRandRange(0.f, Length);

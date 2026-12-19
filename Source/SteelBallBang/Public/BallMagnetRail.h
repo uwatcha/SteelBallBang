@@ -320,7 +320,7 @@ protected:
 
 	// ===== 小さい⚡ [12/19] =====
 
-	// レールから小さい⚡を出す（MF で吸い付けるヒント）。形・間隔などは TuningData の Rail|Spark（RailSpark）で調整する
+	// レールから小さい⚡を出す（MF で吸い付けるヒント）。bAllowMagnetCling（Rail|Cling）がオフのレールでは出さない。形・間隔などは TuningData の Rail|Spark（RailSpark）で調整する
 	UPROPERTY(EditAnywhere, Category="Rail|Spark")
 	bool bShowSparks = true;
 

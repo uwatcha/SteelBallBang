@@ -272,7 +272,7 @@ public:
 	// 磁石レール（BallMagnetRail）から出す小さい⚡。カメラから見てレールと重ならない横の位置から、レールと直角の外向きに出す
 	// （間隔はレール1本ごと。Start Distance はカメラから見た管の縁からの距離）
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Rail|Spark", meta=(ShowOnlyInnerProperties))
-	FBallSparkSettings RailSpark = FBallSparkSettings(0.1f, 5.f, 15.f);
+	FBallSparkSettings RailSpark = FBallSparkSettings(0.1f, 5.f, 15.f, 45.f);
 
 	// ----- 効果音 [Claude 12/6]（空なら鳴らさない） -----
 

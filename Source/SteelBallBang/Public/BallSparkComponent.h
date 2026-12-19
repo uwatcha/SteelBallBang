@@ -24,8 +24,8 @@ struct FBallSparkSettings
 	GENERATED_BODY()
 
 	FBallSparkSettings() = default;
-	FBallSparkSettings(float InInterval, float InStartDistance, float InTravelDistance)
-		: Interval(InInterval), StartDistance(InStartDistance), TravelDistance(InTravelDistance) {}
+	FBallSparkSettings(float InInterval, float InStartDistance, float InTravelDistance, float InAngleRandom = 0.f)
+		: Interval(InInterval), StartDistance(InStartDistance), TravelDistance(InTravelDistance), AngleRandom(InAngleRandom) {}
 
 	// ⚡を出す
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
@@ -74,6 +74,10 @@ struct FBallSparkSettings
 	// 見えている間に外へ進む距離 (cm)。0 でその場に止まる
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(UIMin="0", UIMax="200", Units="cm"))
 	float TravelDistance = 20.f;
+
+	// [12/19] 出る向きを、カメラから見てこの角度 (度) までランダムに傾ける（±）。0 で外向きのまま
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin="0.0", ClampMax="90.0", Units="deg"))
+	float AngleRandom = 0.f;
 
 	// オン: ⚡のとがった先を外に向ける。オフ: 内（鉄球の中心・レール）に向ける
 	UPROPERTY(EditAnywhere, BlueprintReadOnly)
