@@ -32,11 +32,11 @@ struct FBallTitleScreenData
 
 	// 新規開始ボタンの文字（セーブがあっても、押すと最初から始める）
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Start")
-	FText StartText = NSLOCTEXT("BallTitle", "DefaultStart", "New Game");
+	FText StartText = NSLOCTEXT("BallTitle", "DefaultStart", "はじめから");
 
 	// [12/12] セーブがあるときだけ New Game の右に出る、続きから始めるボタンの文字。大きさ・色・フォントは New Game と同じ
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Start")
-	FText ContinueText = NSLOCTEXT("BallTitle", "DefaultContinue", "Continue");
+	FText ContinueText = NSLOCTEXT("BallTitle", "DefaultContinue", "つづきから");
 
 	// [12/12] New Game と Continue の間の余白
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Start", meta=(ClampMin="0.0"))
@@ -48,7 +48,7 @@ struct FBallTitleScreenData
 
 	// Close ボタン（GAME START の下）の文字。押すとゲームを終了する
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Close")
-	FText CloseText = NSLOCTEXT("BallTitle", "DefaultClose", "Close");
+	FText CloseText = NSLOCTEXT("BallTitle", "DefaultClose", "おわる");
 
 	// Close ボタンの大きさ
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Title|Close")

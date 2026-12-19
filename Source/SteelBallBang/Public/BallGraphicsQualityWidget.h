@@ -48,7 +48,7 @@ public:
 
 	// ボタン1つの大きさ
 	UPROPERTY(EditAnywhere, Category="GraphicsQuality")
-	FVector2D ButtonSize = FVector2D(170.0, 48.0);
+	FVector2D ButtonSize = FVector2D(190.0, 48.0);
 
 	// ボタンどうしの間隔
 	UPROPERTY(EditAnywhere, Category="GraphicsQuality")

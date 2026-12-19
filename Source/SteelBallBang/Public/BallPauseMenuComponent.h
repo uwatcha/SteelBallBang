@@ -113,7 +113,7 @@ private:
 
 	// 右上のボタンの文字。押すとタイトル画面に戻る。空ならボタンを出さない
 	UPROPERTY(EditAnywhere, Category="PauseMenu|Quit")
-	FText QuitText = NSLOCTEXT("BallPauseMenu", "DefaultQuit", "Save and Quit");
+	FText QuitText = NSLOCTEXT("BallPauseMenu", "DefaultQuit", "セーブして終了");
 
 	// 押したときに開くレベル（タイトル画面）
 	UPROPERTY(EditAnywhere, Category="PauseMenu|Quit")
