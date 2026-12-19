@@ -25,7 +25,7 @@
 FBallTitleScreenData::FBallTitleScreenData()
 {
 	TitleFont = FCoreStyle::GetDefaultFontStyle("Bold", 96);
-	StartFont = FCoreStyle::GetDefaultFontStyle("Bold", 36);
+	StartFont = FCoreStyle::GetDefaultFontStyle("Bold", 30.6f); // [Claude 12/19] 36 の 85%
 	HintFont = FCoreStyle::GetDefaultFontStyle("Regular", 24);
 }
 

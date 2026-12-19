@@ -18,6 +18,7 @@ class UProceduralMeshComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class UAudioComponent; // [Claude 12/6]
+class UBallSparkComponent; // [Claude 12/19]
 
 UCLASS(ClassGroup=(Ability), meta=(BlueprintSpawnableComponent), PrioritizeCategories=("MagneticForce", "Ability"))
 class STEELBALLBANG_API UMagneticForceComponent : public UBallAbilityComponent
@@ -69,6 +70,10 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> CoreMID;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> GlowMID;
+
+	// [Claude 12/19] 発動中に球の中心から外へ出す小さい⚡（BeginPlay で作る。調整値は DataAsset の MFSpark）
+	UPROPERTY(Transient)
+	TObjectPtr<UBallSparkComponent> SparkComponent;
 
 	// 雷の折れ目のずれ（線に対する横・縦のずれを -1〜1 で持つ）。一定間隔で作り直す
 	TArray<FVector2D> JitterTable;

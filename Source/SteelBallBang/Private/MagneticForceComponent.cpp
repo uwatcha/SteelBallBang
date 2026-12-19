@@ -20,6 +20,7 @@
 #include "Components/AudioComponent.h" // [Claude 12/6]
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
+#include "BallSparkComponent.h" // [Claude 12/19]
 
 UMagneticForceComponent::UMagneticForceComponent()
 {
@@ -61,6 +62,14 @@ void UMagneticForceComponent::BeginPlay()
 		SB_LOG(LogTemp, Warning, TEXT("MagneticForceComponent: Lightning Material が空です（雷が不透明の灰色になります）"));
 	}
 	Random.GenerateNewSeed();
+
+	// [Claude 12/19] 小さい⚡。マテリアルは雷と同じもの
+	SparkComponent = NewObject<UBallSparkComponent>(GetOwner(), TEXT("MagneticSpark"), RF_Transient);
+	if (FieldMaterial)
+	{
+		SparkComponent->Material = FieldMaterial;
+	}
+	SparkComponent->RegisterComponent();
 }
 
 void UMagneticForceComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -75,6 +84,11 @@ void UMagneticForceComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		LightningComponent->DestroyComponent();
 		LightningComponent = nullptr;
+	}
+	if (SparkComponent) // [Claude 12/19]
+	{
+		SparkComponent->DestroyComponent();
+		SparkComponent = nullptr;
 	}
 	Super::EndPlay(EndPlayReason);
 }
@@ -135,6 +149,23 @@ void UMagneticForceComponent::TickComponent(float DeltaTime, ELevelTick TickType
 		PullTargets(Ball);
 	}
 	UpdateLightning(BallLocation, DeltaTime);
+
+	// [Claude 12/19] 発動中は、球の中心からカメラから見て 360° のランダムな向きへ⚡を出す
+	if (SparkComponent && TuningData)
+	{
+		SparkComponent->UpdateSparks(DeltaTime, TuningData->MFSpark, bIsActive, BallLocation,
+			[this, &BallLocation](const FVector& CameraLocation, FVector& OutOrigin, FVector& OutDir)
+			{
+				const FVector View = (BallLocation - CameraLocation).GetSafeNormal();
+				FVector A = FVector::CrossProduct(View, FVector::UpVector);
+				if (!A.Normalize()) A = FVector::CrossProduct(View, FVector::ForwardVector).GetSafeNormal();
+				const FVector B = FVector::CrossProduct(A, View);
+				const float Angle = Random.FRandRange(0.f, 2.f * PI);
+				OutOrigin = BallLocation;
+				OutDir = A * FMath::Cos(Angle) + B * FMath::Sin(Angle);
+				return true;
+			});
+	}
 
 #if WITH_EDITOR
 	if (bShowDebug && GEngine)
