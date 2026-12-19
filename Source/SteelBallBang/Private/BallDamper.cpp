@@ -1,7 +1,7 @@
 // Author: Claude（ファイル全体を Claude が実装。README.md「実装者の記録」参照）
 // SB の勢いを止めるダンパー。当たった鉄球の速度を ReboundVelocity（ローカル空間）に書き換え、前の板を奥へ沈ませてバネのように戻す。
 
-#include "BallGong.h"
+#include "BallDamper.h"
 
 #include "BallBumper.h" // FBumperLookMesh（見た目のメッシュを組み立てる入れ物）
 #include "SpeedBoosterComponent.h"
@@ -85,7 +85,7 @@ namespace
 	}
 }
 
-ABallGong::ABallGong()
+ABallDamper::ABallDamper()
 {
 	// 板が揺れているあいだだけ Tick する
 	PrimaryActorTick.bCanEverTick = true;
@@ -143,7 +143,7 @@ ABallGong::ABallGong()
 	SpringLook = MakeLook(TEXT("SpringLook"));
 }
 
-void ABallGong::OnConstruction(const FTransform& Transform)
+void ABallDamper::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
 
@@ -156,14 +156,14 @@ void ABallGong::OnConstruction(const FTransform& Transform)
 	BuildLook();
 }
 
-void ABallGong::PostActorCreated()
+void ABallDamper::PostActorCreated()
 {
 	Super::PostActorCreated();
 	// 新しく置いたダンパーは最初から縦幅を持つ
 	DamperLayoutVersion = 1;
 }
 
-void ABallGong::PostLoad()
+void ABallDamper::PostLoad()
 {
 	Super::PostLoad();
 	// 縦幅を足す前に置いたダンパーは、縦幅 = 横幅（以前の正方形の大きさ）にする
@@ -174,7 +174,7 @@ void ABallGong::PostLoad()
 	}
 }
 
-void ABallGong::PostRegisterAllComponents()
+void ABallDamper::PostRegisterAllComponents()
 {
 	Super::PostRegisterAllComponents();
 	// 見た目のメッシュは保存しないので、読み込んだ直後でまだ空なら作る
@@ -184,16 +184,16 @@ void ABallGong::PostRegisterAllComponents()
 	}
 }
 
-void ABallGong::BeginPlay()
+void ABallDamper::BeginPlay()
 {
 	Super::BeginPlay();
-	Mesh->OnComponentHit.AddDynamic(this, &ABallGong::HandleHit);
+	Mesh->OnComponentHit.AddDynamic(this, &ABallDamper::HandleHit);
 
 	// パッケージ版では配置済みアクターの OnConstruction が走らないので、ここでも見た目を作る
 	BuildLook();
 }
 
-void ABallGong::BuildLook()
+void ABallDamper::BuildLook()
 {
 	if (!FrameLook || !PlateLook || !SpringLook)
 	{
@@ -321,7 +321,7 @@ void ABallGong::BuildLook()
 	ApplySink(0.f);
 }
 
-void ABallGong::ApplySink(float Offset)
+void ABallDamper::ApplySink(float Offset)
 {
 	// Offset > 0 で奥へ沈む。負（戻りすぎ）は前に出る（ロッドが外筒から抜けない量まで）
 	Offset = FMath::Max(Offset, -MaxForwardOffset);
@@ -330,7 +330,7 @@ void ABallGong::ApplySink(float Offset)
 	SpringLook->SetRelativeScale3D(FVector(Scale, 1.f, 1.f));
 }
 
-void ABallGong::Tick(float DeltaSeconds)
+void ABallDamper::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
@@ -365,7 +365,7 @@ void ABallGong::Tick(float DeltaSeconds)
 	ApplySink(Offset);
 }
 
-void ABallGong::HandleHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit)
+void ABallDamper::HandleHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit)
 {
 	if (!OtherComp || !OtherComp->IsSimulatingPhysics())
 	{
@@ -416,5 +416,5 @@ void ABallGong::HandleHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPri
 		UGameplayStatics::PlaySoundAtLocation(this, HitSound, Hit.ImpactPoint, HitSoundVolume);
 	}
 
-	OnGongHit(OtherActor);
+	OnDamperHit(OtherActor);
 }

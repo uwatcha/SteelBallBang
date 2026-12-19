@@ -3,14 +3,14 @@
 // 見た目は「前の板 ＋ 裏のシリンダー（外側にバネを巻く）＋ 後ろの台板」。正面から当たると板が奥へ沈み、バネのように揺れながら戻る。
 // 書き換える速度（ReboundVelocity）はダンパーのローカル空間で指定する（X = 正面、Z = 上）。
 // 裏から当たったときは X を反転して、当たった側へ返す。SB の押し続けた秒数もリセットするので、突進はいったん終わる。
-// クラス名は配置済みのアクターを壊さないよう、以前の銅鑼（Gong）のまま。エディタでは「Ball Damper」と表示する。
+// [12/19] 以前の銅鑼（ABallGong）から改名。古い名前は Config/DefaultEngine.ini の CoreRedirects で引き継ぐ。
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "BallBumper.h" // FBumperSurface（質感の設定）
-#include "BallGong.generated.h"
+#include "BallDamper.generated.h"
 
 class UStaticMeshComponent;
 class UMaterialInterface;
@@ -18,13 +18,13 @@ class UMaterialInstanceDynamic;
 class UProceduralMeshComponent;
 class USoundBase;
 
-UCLASS(PrioritizeCategories=("Damper"), meta=(DisplayName="Ball Damper"))
-class STEELBALLBANG_API ABallGong : public AActor
+UCLASS(PrioritizeCategories=("Damper"))
+class STEELBALLBANG_API ABallDamper : public AActor
 {
 	GENERATED_BODY()
 
 public:
-	ABallGong();
+	ABallDamper();
 
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void Tick(float DeltaSeconds) override;
@@ -37,7 +37,7 @@ protected:
 
 	// 当たったときに Blueprint で演出（エフェクトなど）を足すためのイベント
 	UFUNCTION(BlueprintImplementableEvent, Category="Damper")
-	void OnGongHit(AActor* HitActor);
+	void OnDamperHit(AActor* HitActor);
 
 	// ===== 形 =====
 
