@@ -1,5 +1,6 @@
 // Author: Claude
 // [12/15] 画質の切り替え（Graphics / Balance / Performance の3つのボタン）。タイトル画面の右下とポーズ画面に置く。
+// [12/19] 表示を日本語（画質設定 / グラフィック / バランス / パフォーマンス）に変更。初回起動の画質は DefaultGameUserSettings.ini で Balance と同じ値にしている。
 // 中身は UE 標準のスケーラビリティ（UGameUserSettings）。選んだ画質は GameUserSettings.ini に保存され、次の起動でも使われる。
 // 配置は C++ で組むので Widget Blueprint は不要。
 
@@ -34,16 +35,16 @@ public:
 
 	// 見出しの文字（空なら出さない）
 	UPROPERTY(EditAnywhere, Category="GraphicsQuality")
-	FText HeaderText = NSLOCTEXT("BallGraphics", "Header", "Quality");
+	FText HeaderText = NSLOCTEXT("BallGraphics", "Header", "画質設定");
 
 	UPROPERTY(EditAnywhere, Category="GraphicsQuality")
-	FText GraphicsText = NSLOCTEXT("BallGraphics", "Graphics", "Graphics");
+	FText GraphicsText = NSLOCTEXT("BallGraphics", "Graphics", "グラフィック");
 
 	UPROPERTY(EditAnywhere, Category="GraphicsQuality")
-	FText BalanceText = NSLOCTEXT("BallGraphics", "Balance", "Balance");
+	FText BalanceText = NSLOCTEXT("BallGraphics", "Balance", "バランス");
 
 	UPROPERTY(EditAnywhere, Category="GraphicsQuality")
-	FText PerformanceText = NSLOCTEXT("BallGraphics", "Performance", "Performance");
+	FText PerformanceText = NSLOCTEXT("BallGraphics", "Performance", "パフォーマンス");
 
 	// ボタン1つの大きさ
 	UPROPERTY(EditAnywhere, Category="GraphicsQuality")
