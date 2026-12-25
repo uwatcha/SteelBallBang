@@ -1,11 +1,14 @@
 # Author: Claude（ファイル全体を Claude が実装。README.md「実装者の記録」参照）
-# 開いているレベルの中で MI_PrototypeGrid_Gray を使っているところを、別のマテリアルに置き換える UE の Python スクリプト
+# 開いているレベルの中で MI_PrototypeGrid_Gray（と前に使った Fab の石の床）を使っているところを、ワールド座標で貼る石の床 MI_StoneFloor_World に置き換える UE の Python スクリプト
+# （先に Scripts/MakeWorldAlignedMaterial.py を実行して MI を作っておく）
 # （スレッド『グレーの床を石の床に置き換える』2026-12-25）。
 # 置き換える場所:
 #   1. アクター・コンポーネントのマテリアルのプロパティ（ABallRoom などの BaseMaterial / LookMaterial など）
 #      → 変えるとコンストラクションが走り直し、部屋の床・壁などが新しいマテリアルで作り直される
 #   2. メッシュのマテリアルのスロット（スタティックメッシュ・ブーリアンで作ったメッシュなど）
 #      → レベルに置いたものだけを上書きする。メッシュのアセット自体は変えない
+# 置き換える前に、置き換え先のマテリアルを調べる（親・テクスチャが空でないか・参照先がディスクに保存されているか）。
+#       問題があればアウトプットログに赤字で出し、何も変えずに止まる。
 # 実行: エディタで置き換えたいレベルを開き、「ツール」>「Python スクリプトを実行...」でこのファイルを選ぶ。
 #       結果は「アウトプットログ」に出る。まとめて1回の操作なので、Cmd+Z で元に戻せる。
 #       よければレベルを保存する（「ファイル」>「すべて保存」）。
@@ -13,8 +16,14 @@
 import os
 import unreal
 
-OLD_PATH = "/Game/LevelPrototyping/Materials/MI_PrototypeGrid_Gray.MI_PrototypeGrid_Gray"
-NEW_PATH = "/Game/Fab/Megascans/3D/Roman_Stone_Floor_tkkrcayfa/High/tkkrcayfa_tier_1/Materials/MI_tkkrcayfa.MI_tkkrcayfa"
+# 置き換える元。前に Fab の石の床（High / Medium）で置き換えたところも、置き換え直す
+OLD_PATHS = [
+    "/Game/LevelPrototyping/Materials/MI_PrototypeGrid_Gray.MI_PrototypeGrid_Gray",
+    "/Game/Fab/Megascans/3D/Roman_Stone_Floor_tkkrcayfa/High/tkkrcayfa_tier_1/Materials/MI_tkkrcayfa.MI_tkkrcayfa",
+    "/Game/Fab/Megascans/3D/Roman_Stone_Floor_tkkrcayfa/Medium/tkkrcayfa_tier_2/Materials/MI_tkkrcayfa.MI_tkkrcayfa",
+]
+# ワールド座標で貼る石の床（Scripts/MakeWorldAlignedMaterial.py で作る）。アクタの大きさに関係なく石の大きさがそろう
+NEW_PATH = "/Game/Materials/WorldAligned/MI_StoneFloor_World.MI_StoneFloor_World"
 
 # C++ のアクター・コンポーネントが持つマテリアルのプロパティ（Python では snake_case）
 MATERIAL_PROPERTIES = [
@@ -27,8 +36,8 @@ MATERIAL_PROPERTIES = [
 DRY_RUN = os.environ.get("REPLACE_GRAY_DRY_RUN") == "1"
 
 
-def same_material(mat, old_mat):
-    return mat is not None and mat.get_path_name() == old_mat.get_path_name()
+def same_material(mat, old_mats):
+    return mat is not None and mat.get_path_name() in old_mats
 
 
 def replace_properties(obj, old_mat, new_mat, log):
@@ -65,12 +74,53 @@ def replace_slots(actor, old_mat, new_mat, log):
     return count, leftover_mid
 
 
+def check_material(mat):
+    """置き換え先のマテリアルに問題がないか調べ、問題の説明のリストを返す（空なら問題なし）。
+    Fab から追加して保存しないままだと、MI だけがあってテクスチャが無く、真っ白になる。それを見つける。"""
+    problems = []
+    # 1. 親マテリアルがあるか
+    if isinstance(mat, unreal.MaterialInstance) and mat.get_editor_property("parent") is None:
+        problems.append("親マテリアルがありません")
+    # 2. テクスチャのパラメータが空になっていないか
+    if isinstance(mat, unreal.MaterialInstance):
+        for name in unreal.MaterialEditingLibrary.get_texture_parameter_names(mat):
+            tex = unreal.MaterialEditingLibrary.get_material_instance_texture_parameter_value(mat, name)
+            if tex is None:
+                problems.append("テクスチャのパラメータ {} が空です".format(name))
+    # 3. 参照しているアセット（テクスチャ・親マテリアル）がディスクにあるか
+    registry = unreal.AssetRegistryHelpers.get_asset_registry()
+    package = mat.get_outermost().get_name()
+    options = unreal.AssetRegistryDependencyOptions(include_soft_package_references=False,
+                                                     include_hard_package_references=True)
+    for dep in registry.get_dependencies(package, options) or []:
+        dep = str(dep)
+        if dep.startswith("/Script/"):
+            continue
+        if not unreal.EditorAssetLibrary.does_asset_exist(dep):
+            problems.append("参照しているアセットがありません: " + dep)
+            continue
+        # 読み込んであってもディスクに保存されていない（Fab から追加して未保存）ものを見つける
+        if dep.startswith("/Game/") and not unreal.Paths.file_exists(
+                unreal.Paths.convert_relative_path_to_full(
+                    unreal.Paths.project_content_dir() + dep[len("/Game/"):] + ".uasset")):
+            problems.append("参照しているアセットが保存されていません（「すべて保存」が必要）: " + dep)
+    return problems
+
+
 def main():
-    old_mat = unreal.load_asset(OLD_PATH)
     new_mat = unreal.load_asset(NEW_PATH)
-    if old_mat is None or new_mat is None:
-        unreal.log_error("マテリアルが読み込めません: {} / {}".format(OLD_PATH if old_mat is None else "", NEW_PATH if new_mat is None else ""))
+    if new_mat is None:
+        unreal.log_error("置き換え先のマテリアルが読み込めません: " + NEW_PATH)
         return
+    problems = check_material(new_mat)
+    if problems:
+        for p in problems:
+            unreal.log_error("置き換え先のマテリアルの問題: " + p)
+        unreal.log_error("問題があるので置き換えを中止しました（何も変えていません）: " + NEW_PATH)
+        return
+    unreal.log("置き換え先のマテリアルのチェック: 問題なし")
+    # 元のマテリアルはパス名で比べる（消したアセットを読み込まずに済む）
+    old_mat = set(OLD_PATHS)
 
     actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()
     log = []
@@ -78,7 +128,7 @@ def main():
     slot_count = 0
     touched = set()
 
-    with unreal.ScopedEditorTransaction("MI_PrototypeGrid_Gray を置き換え"):
+    with unreal.ScopedEditorTransaction("グレーの床を石の床に置き換え"):
         # 1. 先にプロパティ（コンストラクションが走り直すので、スロットはそのあとで見る）
         for actor in actors:
             n = replace_properties(actor, old_mat, new_mat, log)
