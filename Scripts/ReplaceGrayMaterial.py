@@ -1,5 +1,5 @@
 # Author: Claude（ファイル全体を Claude が実装。README.md「実装者の記録」参照）
-# 開いているレベルの中で MI_PrototypeGrid_Gray（と前に使った Fab の石の床）を使っているところを、ワールド座標で貼る石の床 MI_StoneFloor_World に置き換える UE の Python スクリプト
+# 開いているレベルの中で MI_PrototypeGrid_Gray・MI_ThirdPersonColWay（と前に使った Fab の石の床）を使っているところを、ワールド座標で貼る石の床 MI_StoneFloor_World に置き換える UE の Python スクリプト
 # （先に Scripts/MakeWorldAlignedMaterial.py を実行して MI を作っておく）
 # （スレッド『グレーの床を石の床に置き換える』2026-12-25）。
 # 置き換える場所:
@@ -19,6 +19,7 @@ import unreal
 # 置き換える元。前に Fab の石の床（High / Medium）で置き換えたところも、置き換え直す
 OLD_PATHS = [
     "/Game/LevelPrototyping/Materials/MI_PrototypeGrid_Gray.MI_PrototypeGrid_Gray",
+    "/Game/Materials/MI_ThirdPersonColWay.MI_ThirdPersonColWay",
     "/Game/Fab/Megascans/3D/Roman_Stone_Floor_tkkrcayfa/High/tkkrcayfa_tier_1/Materials/MI_tkkrcayfa.MI_tkkrcayfa",
     "/Game/Fab/Megascans/3D/Roman_Stone_Floor_tkkrcayfa/Medium/tkkrcayfa_tier_2/Materials/MI_tkkrcayfa.MI_tkkrcayfa",
 ]
