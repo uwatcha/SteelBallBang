@@ -95,7 +95,7 @@
 | `Public/BallPerfLogSubsystem.h` / `Private/BallPerfLogSubsystem.cpp` | Claude | ファイル全体（テスター用の負荷の記録。Shipping 以外で、起動時に PC の情報、10 秒ごとに FPS・Frame / Game / RHI / GPU の時間（Draw は Mac では GPU 待ちを含むので記録しない）・30fps 未満のフレーム数・メモリ・画質をログに `[PERF]` で書き出す。`SteelBallBang.Build.cs` に RHI・RenderCore を追加。スレッド『Mac での負荷を調べる』12/15） |
 | `Public/BallGraphicsQualityWidget.h` / `Private/BallGraphicsQualityWidget.cpp` | Claude | ファイル全体（画質の切り替え。Graphics / Balance / Performance の3つのボタンで、UE 標準のスケーラビリティ（`UGameUserSettings`）を Epic / High＋影 Medium / Low＋解像度50% にして `GameUserSettings.ini` に保存。タイトル画面の右下とポーズ画面の右下に置く。適用は `ApplyNonResolutionSettings`（画面の大きさは触らない）。スレッド『Mac での負荷を調べる』12/15。12/19 表示を日本語の「画質設定」「グラフィック」「バランス」「パフォーマンス」に変え、`Config/DefaultGameUserSettings.ini` の `[ScalabilityGroups]` を Balance と同じ値にして初回起動の画質をバランスにした） |
 | `Public/BallTitleWidget.h` / `Private/BallTitleWidget.cpp` / `Public/BallTitleGameMode.h` / `Private/BallTitleGameMode.cpp` | Claude | ファイル全体（タイトル画面。`UBallTitleWidget` は上にゲームロゴ（未設定なら仮の文字）、その下に GAME START ボタン、下にトラックパッドで遊べる案内（画像と文字）を C++ で組むウィジェット。中身 `FBallTitleScreenData`。`ABallTitleGameMode` はタイトルのレベル用の GameMode で、鉄球を出さずにタイトル画面を出し、GAME START で `GameLevel` を開く。スレッド『タイトル画面を作る』12/4。12/7 GAME START で背景を残してロゴ・ボタンを `FadeTime` 秒で消してからレベルを開く `FadeOutContent`。12/12 GAME START の下に Close ボタン（押すとゲーム終了）を追加。`Title|Close` で文字・大きさ・色を調整。12/12 案内の上の余白 `HintTopMargin` `HintTextTopMargin` を `Title|Hint` に追加。12/12 GAME START を New Game に変え、セーブがあるときだけ右に Continue を出して2つを中央に揃えた）。動作確認用の起動オプション `-SBBAutoNewGame`（タイトルで自動で New Game を押す。スレッド『Mac での負荷を調べる』12/15）。右下に画質の切り替え `UBallGraphicsQualityWidget` を重ねる（12/15）。`BallTitleGameMode` の BeginPlay で、フレームレートの上限が 60 でなければ 60 に戻す（上限を入れる前のビルドの保存値「0＝上限なし」が残るため、12/15）。12/19 ボタンの既定の文字を日本語に変更（New Game →「はじめから」、Continue →「つづきから」、Close →「おわる」）。ボタンの文字の大きさ（Start Font の既定値）を 36 から 85% の 30.6 に縮小 |
-| `Public/BallGoal.h` / `Private/BallGoal.cpp` / `Public/BallCreditsWidget.h` / `Private/BallCreditsWidget.cpp` | Claude | ファイル全体（ゴールの穴とクリア演出。鉄球が Goal Area に入ると、カメラを切り替え、砲身がせり上がって鉄球を打ち上げ、花火、タイトルロゴ＋スタッフロール、暗転して Title Level へ。スレッド『クリア演出を作る』12/6。クリア時に空を夜にする処理 Night を追加 12/7。砲身は真上でせり上がり→ガチャンと震え→傾く→震える→発射の流れに変更 [Claude 12/7]。ロゴの位置ずれ Logo Position Offset を追加 [Claude 12/6]。クリア開始時にレティクルとカーソルを消す [Claude 12/7]。最初の一発だけの花火 First Firework System を追加 [Claude 12/7]。穴に立てる「Goal」の旗 `Goal|Flag`（Text Render の文字、色・大きさ・位置は詳細パネルで調整、クリア時に消える）[Claude 12/7]。旗の布を三角形（Procedural Mesh のペナント）に変更 [Claude 12/8]。大砲の見た目を標準メッシュの組み合わせに変更（球の胴体・太い砲口と縁・U 字ブラケット・足板・傾かない土台、形と色は `Goal|Cannon|Look`）し、発動前は真上を向けて格納 [Claude 12/8]。大砲を穴の中に最初から見せて待たせ（`StoredMuzzleDepth`）、鉄球が砲口に吸い込まれる動きを追加（`SwallowTime`）、大砲の各部の大きさを Barrel Diameter に比例させた [Claude 12/8]） |
+| `Public/BallGoal.h` / `Private/BallGoal.cpp` / `Public/BallCreditsWidget.h` / `Private/BallCreditsWidget.cpp` | Claude | ファイル全体（ゴールの穴とクリア演出。鉄球が Goal Area に入ると、カメラを切り替え、砲身がせり上がって鉄球を打ち上げ、花火、タイトルロゴ＋スタッフロール、暗転して Title Level へ。スレッド『クリア演出を作る』12/6。クリア時に空を夜にする処理 Night を追加 12/7。砲身は真上でせり上がり→ガチャンと震え→傾く→震える→発射の流れに変更 [Claude 12/7]。ロゴの位置ずれ Logo Position Offset を追加 [Claude 12/6]。クリア開始時にレティクルとカーソルを消す [Claude 12/7]。最初の一発だけの花火 First Firework System を追加 [Claude 12/7]。穴に立てる「Goal」の旗 `Goal|Flag`（Text Render の文字、色・大きさ・位置は詳細パネルで調整、クリア時に消える）[Claude 12/7]。旗の布を三角形（Procedural Mesh のペナント）に変更 [Claude 12/8]。大砲の見た目を標準メッシュの組み合わせに変更（球の胴体・太い砲口と縁・U 字ブラケット・足板・傾かない土台、形と色は `Goal|Cannon|Look`）し、発動前は真上を向けて格納 [Claude 12/8]。大砲を穴の中に最初から見せて待たせ（`StoredMuzzleDepth`）、鉄球が砲口に吸い込まれる動きを追加（`SwallowTime`）、大砲の各部の大きさを Barrel Diameter に比例させた [Claude 12/8]。スタッフロールに、使ったすべての素材（Megascans・ambientCG・いらすとや・シルエットAC・ICOOON MONO・フォント）を載せた [Claude 12/25]） |
 | `Config/DefaultGameUserSettings.ini` | Claude | ファイル全体（パッケージ版を起動時にボーダーレス全画面（WindowedFullscreen、デスクトップ解像度）で開く既定値。`Version` はエンジンの `UE_GAMEUSERSETTINGS_VERSION`（5.7 では 5）に合わせる。スレッド『強制で全画面表示にする』12/6）。影の品質の既定値 `sg.ShadowQuality=1`（Medium）とフレームレートの上限 `FrameRateLimit=60`（スレッド『Mac での負荷を調べる』12/15） |
 | `Build/Mac/Resources/Info.Template.plist`（.gitignore で Build/ ごと対象外） | UE Template | `NSHighResolutionCapable` を `false` → `true` に変更（パッケージ版がRetinaの半分の解像度で描かれ、カーソルなどがぼやける問題。plist は1行目に XML 宣言が必要なので、印のコメントは2行目。スレッド『ビルド版でカーソルの解像度が下がる原因を調べる』12/6） |
 | `SteelBallBang.h` / `*.Target.cs` | UE Template | なし |
@@ -118,12 +118,18 @@
 | --- | --- | --- | --- |
 | [Noto Emoji](https://github.com/googlefonts/noto-emoji)（© Google LLC） | フキダシの絵文字（`Content/UI/Emoji/Source/`） | リポジトリの README は「画像は Apache License 2.0、フォントは SIL OFL 1.1」としている。どちらも商用利用・改変が可能 | 必須ではないが、Apache 2.0 はライセンス文の同梱と著作権表示の保持を求めるため、載せる |
 | [Bungee](https://github.com/djrrb/Bungee)（© The Bungee Project Authors） | タイトルロゴ画像 `T_TitleLogo` の文字（Pillow で画像にしたもの。フォント自体は同梱していない） | SIL OFL 1.1 | 画像にした文字には不要。礼儀として載せる |
+| [Nunito](https://github.com/googlefonts/nunito)（© The Nunito Project Authors） | `T_ControlsPanel` の文字（「Use Mouse」「or」。画像にしたもの。フォント自体は同梱していない） | SIL OFL 1.1 | 画像にした文字には不要。礼儀として載せる |
+| Roboto（© Google。UE に同梱） | スタッフロールなど、フォントを指定していない文字（UE の既定のフォント） | Apache License 2.0 | UE に含まれるので不要だが載せる |
 | [M PLUS Rounded 1c](https://github.com/google/fonts/tree/main/ofl/mplusrounded1c)（© The M+ Project Authors） | 能力パネルなどの UI フォント（`Content/UI/Fonts/`。パッケージに含まれる） | SIL OFL 1.1 | フォントを同梱して配布するので、著作権表示とライセンス文を付ける（下の「ライセンス文」） |
-| Fab / Quixel Megascans の素材（`Content/Fab/Megascans/`） | 鉄球・鉄の箱の材質 | Fab 標準ライセンス | 表記は不要。ゲームに組み込んだ配布は可、素材そのものの単独での再配布は不可。**公開リポジトリには含めない**（`submission-plan` の手順で除く） |
-| Unreal Engine（Epic Games） | エンジン、テンプレートのアセット（`LevelPrototyping` など） | UE の EULA | 表記は不要。「Made with Unreal Engine」を載せる |
+| Fab / Quixel Megascans の素材（`Content/Fab/Megascans/`）: Scratched Painted Metal、Roman Stone Floor | 鉄球・鉄の箱の材質（Scratched Painted Metal）、床の石（Roman Stone Floor。`Scripts/ReplaceGrayMaterial.py` で置き換え） | Fab 標準ライセンス | 表記は不要だが載せる。ゲームに組み込んだ配布は可、素材そのものの単独での再配布は不可。**公開リポジトリには含めない**（`submission-plan` の手順で除く） |
+| [ambientCG](https://ambientcg.com/) の Bricks104（`Content/Materials/Brick/`） | SB で壊せるレンガの壁 `M_BrickWall` | CC0 | 表記は不要だが載せる |
+| [いらすとや](https://www.irasutoya.com/) の磁石のイラスト（`T_Magnet`） | MF の取得アイテムの絵、HUD のアイコン（`T_HUD_MagneticForce` はこれを塗りつぶしたもの） | いらすとやの利用規約（商用は1作品20点まで無料） | 表記は不要だが載せる |
+| [シルエットAC](https://www.silhouette-ac.com/) の走る人のシルエット（https://www.silhouette-illust.com/illust/25255、`T_Dash`） | SB の取得アイテムの絵、HUD のアイコン（`T_HUD_SpeedBooster` はこれを塗りつぶしたもの） | シルエットAC の利用規約（商用可・表記不要） | 表記は不要だが載せる |
+| [ICOOON MONO](https://icooon-mono.com/) のマウス・キーボードのアイコン | タイトル画面の案内画像 `T_ControlsPanel` | ICOOON MONO の利用規約（商用可・表記不要） | 表記は不要だが載せる |
+| Unreal Engine（Epic Games） | エンジン、テンプレートのアセット（`LevelPrototyping`、テンプレートマップの床 `SM_Template_Map_Floor` など） | UE の EULA | 表記は不要。スタッフロールに「Unreal Engine 5 (Epic Games)」を載せる |
 | Claude（Anthropic） | コード・画像の制作支援 | | 本 README の「実装者の記録」のとおり、AI が書いた部分を明記する |
 
-自作の画像（`T_ControlsPanel`、`T_TitleLogo` など）は Claude が Pillow で描いたもので、画像生成 AI は使っていません。
+自作の画像（`T_TitleLogo`、カーソル、リング、HUD のアイコンなど）は Claude が Pillow で描いたもので、画像生成 AI は使っていません。`T_ControlsPanel` は ICOOON MONO のアイコンと Nunito の文字を組み合わせたものです。ゲーム内の動画（`Content/Movies/`）は、このゲームのプレイを録画したものです。
 
 ### ライセンス文
 
@@ -132,6 +138,7 @@
   - Noto Emoji: Copyright 2013 Google LLC
   - Bungee: Copyright 2023 The Bungee Project Authors (https://github.com/djrrb/Bungee)
   - M PLUS Rounded 1c: Copyright 2016 The M+ Project Authors
+  - Nunito: Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
 
 ## AI への相談と自分の決定の記録
 

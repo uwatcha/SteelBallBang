@@ -18,13 +18,18 @@ FBallCreditsData::FBallCreditsData()
 {
 	TitleFont = FCoreStyle::GetDefaultFontStyle("Bold", 96);
 	CreditsFont = FCoreStyle::GetDefaultFontStyle("Regular", 36);
+	// 素材の出どころとライセンスは README.md の「Credits / Licenses」と同じ内容（表記が不要なものも全部載せる）
 	CreditsText = NSLOCTEXT("BallCredits", "DefaultCredits",
 		"Game Design / Programming\nuwatcha\n\n\n"
-		"Coding Assistant\nClaude (Anthropic)\n\n\n"
+		"Development Support (Code / Images)\nClaude (Anthropic)\n\n\n"
+		"3D Materials\nQuixel Megascans via Fab\nRoman Stone Floor\nScratched Painted Metal\n\n"
+		"Brick Textures\nambientCG (CC0)\n\n\n"
+		"Magnet Illustration\nIrasutoya\n\n"
+		"Running Silhouette\nSilhouette AC\n\n"
+		"Mouse / Keyboard Icons\nICOOON MONO\n\n"
 		"Emoji\nNoto Emoji (Google)\nApache License 2.0 / SIL Open Font License 1.1\n\n\n"
-		"Logo Font\nBungee (SIL Open Font License)\n\n\n"
-		"UI Font\nM PLUS Rounded 1c (SIL Open Font License)\n\n\n"
-		"Made with\nUnreal Engine 5\n\n\n\n"
+		"Fonts\nBungee - The Bungee Project Authors\nM PLUS Rounded 1c - The M+ Project Authors\nNunito - The Nunito Project Authors\n(SIL Open Font License 1.1)\nRoboto - Google (Apache License 2.0)\n\n\n"
+		"Engine / Template Assets\nUnreal Engine 5 (Epic Games)\n\n\n\n"
 		"Thank you for playing!");
 }
 
