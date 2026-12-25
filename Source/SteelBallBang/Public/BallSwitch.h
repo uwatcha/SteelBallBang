@@ -209,6 +209,65 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Switch|Look", meta=(EditCondition="bShowClampsWhenLocked"))
 	bool bPreviewClampsInEditor = false;
 
+	// ===== [Claude 12/25] Toggle のレバーの見た目（当たり判定は変わらない。板と台座を隠して、レバーを出す） =====
+
+	// Mode が Toggle のとき、板と台座の代わりにレバーの見た目にする。
+	// 板は見えなくなるだけで、Hit のときの板の当たり判定・押される範囲（PressArea）はそのまま
+	UPROPERTY(EditAnywhere, Category="Switch|Lever")
+	bool bLeverLookForToggle = true;
+
+	// レバーの土台（黒い板）の大きさ (cm)。X が倒れる向き
+	UPROPERTY(EditAnywhere, Category="Switch|Lever", meta=(EditCondition="bLeverLookForToggle"))
+	FVector LeverBaseSize = FVector(180.f, 135.f, 24.f);
+
+	// 土台の上の、レバーの付け根の箱の大きさ (cm)
+	UPROPERTY(EditAnywhere, Category="Switch|Lever", meta=(EditCondition="bLeverLookForToggle"))
+	FVector LeverHousingSize = FVector(78.f, 90.f, 60.f);
+
+	// 棒の長さと太さ（直径）(cm)
+	UPROPERTY(EditAnywhere, Category="Switch|Lever", meta=(ClampMin="1.0", Units="cm", EditCondition="bLeverLookForToggle"))
+	float LeverHandleLength = 180.f;
+
+	UPROPERTY(EditAnywhere, Category="Switch|Lever", meta=(ClampMin="0.5", Units="cm", EditCondition="bLeverLookForToggle"))
+	float LeverHandleDiameter = 18.f;
+
+	// 先の玉の直径 (cm)
+	UPROPERTY(EditAnywhere, Category="Switch|Lever", meta=(ClampMin="1.0", Units="cm", EditCondition="bLeverLookForToggle"))
+	float LeverKnobDiameter = 48.f;
+
+	// [Claude 12/25] プレイ中、レバーが画面の左右に倒れるように、カメラの向きに合わせてレバーを回す。
+	// OFF は画面の左、ON は画面の右に倒れる。false なら LeverYaw の向きのまま
+	UPROPERTY(EditAnywhere, Category="Switch|Lever", meta=(EditCondition="bLeverLookForToggle"))
+	bool bLeverFaceCamera = true;
+
+	// レバーの向き（度）。0 なら アクターの X の向きに倒れる。エディタ上（プレイしていないとき）と、bLeverFaceCamera が false のときに使う
+	UPROPERTY(EditAnywhere, Category="Switch|Lever", meta=(Units="deg", EditCondition="bLeverLookForToggle"))
+	float LeverYaw = 0.f;
+
+	// 倒れる角度（真上からの角度）。OFF は -X 側（画面の左）、ON は +X 側（画面の右）に倒れる
+	UPROPERTY(EditAnywhere, Category="Switch|Lever", meta=(ClampMin="0.0", ClampMax="80.0", Units="deg", EditCondition="bLeverLookForToggle"))
+	float LeverTiltAngle = 30.f;
+
+	// 倒れる速さ（度/秒）。0 なら一瞬で切り替わる
+	UPROPERTY(EditAnywhere, Category="Switch|Lever", meta=(ClampMin="0.0", EditCondition="bLeverLookForToggle"))
+	float LeverSwingSpeed = 360.f;
+
+	UPROPERTY(EditAnywhere, Category="Switch|Lever", meta=(EditCondition="bLeverLookForToggle"))
+	FLinearColor LeverBaseColor = FLinearColor(0.03f, 0.03f, 0.035f);
+
+	UPROPERTY(EditAnywhere, Category="Switch|Lever", meta=(EditCondition="bLeverLookForToggle"))
+	FLinearColor LeverHousingColor = FLinearColor(1.f, 0.6f, 0.02f);
+
+	UPROPERTY(EditAnywhere, Category="Switch|Lever", meta=(EditCondition="bLeverLookForToggle"))
+	FLinearColor LeverHandleColor = FLinearColor(0.5f, 0.5f, 0.55f);
+
+	// 先の玉を、板と同じ状態の色（Switch|Color の赤・黄・緑）にする。false なら LeverKnobColor のまま
+	UPROPERTY(EditAnywhere, Category="Switch|Lever", meta=(EditCondition="bLeverLookForToggle"))
+	bool bLeverKnobShowsState = true;
+
+	UPROPERTY(EditAnywhere, Category="Switch|Lever", meta=(EditCondition="bLeverLookForToggle && !bLeverKnobShowsState"))
+	FLinearColor LeverKnobColor = FLinearColor(1.f, 0.6f, 0.02f);
+
 	// ===== コンポーネント =====
 
 	UPROPERTY(VisibleAnywhere, Category="Switch")
@@ -229,6 +288,22 @@ protected:
 	// 4辺の金具（見た目だけ。Once で押された後に表示）
 	UPROPERTY(VisibleAnywhere, Category="Switch")
 	TArray<TObjectPtr<UStaticMeshComponent>> ClampMeshes;
+
+	// [Claude 12/25] Toggle のレバー（見た目だけ。当たり判定なし）。Pivot を回すと棒と玉が一緒に倒れる
+	UPROPERTY(VisibleAnywhere, Category="Switch|Lever")
+	TObjectPtr<UStaticMeshComponent> LeverBaseMesh;
+
+	UPROPERTY(VisibleAnywhere, Category="Switch|Lever")
+	TObjectPtr<UStaticMeshComponent> LeverHousingMesh;
+
+	UPROPERTY(VisibleAnywhere, Category="Switch|Lever")
+	TObjectPtr<USceneComponent> LeverPivot;
+
+	UPROPERTY(VisibleAnywhere, Category="Switch|Lever")
+	TObjectPtr<UStaticMeshComponent> LeverHandleMesh;
+
+	UPROPERTY(VisibleAnywhere, Category="Switch|Lever")
+	TObjectPtr<UStaticMeshComponent> LeverKnobMesh;
 
 private:
 	// 箱の中に、押せる物理アクターがいるか調べる
@@ -261,6 +336,24 @@ private:
 	// 金具を出すかどうかを更新する
 	void UpdateClampVisibility();
 
+	// [Claude 12/25] レバーの見た目を使うか（Toggle で bLeverLookForToggle）
+	bool UsesLeverLook() const { return bLeverLookForToggle && Mode == EBallSwitchMode::Toggle; }
+
+	// [Claude 12/25] レバーの形・色・倒れる向きを作り直す（BuildLook から呼ぶ）
+	void BuildLever(bool bLookPressed);
+
+	// [Claude 12/25] レバーの今の角度と、倒れたい角度（プレイ中は Tick で近づける）
+	float LeverPitchNow = 0.f;
+	float LeverPitchTarget = 0.f;
+	float LeverYawNow = 0.f;
+
+	// [Claude 12/25] 今のレバーの向きと角度を部品に当てる
+	void ApplyLeverRotation();
+
+	// [Claude 12/25] プレイ中、カメラの右の向きからレバーの向きを決める。決められなければ false
+	bool ComputeCameraLeverYaw(float& OutYaw) const;
+	bool bLeverPitchReady = false;
+
 	bool bPressed = false;
 	bool bRestoring = false; // [Claude 12/12] セーブの復元中は音を鳴らさず、自動保存もしない
 	bool bActive = false;
@@ -286,4 +379,17 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> ClampMaterialInst;
+
+	// [Claude 12/25] レバーの色付け用
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> LeverBaseMaterialInst;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> LeverHousingMaterialInst;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> LeverHandleMaterialInst;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> LeverKnobMaterialInst;
 };

@@ -13,6 +13,7 @@
 #include "Engine/World.h"
 #include "Engine/CollisionProfile.h"
 #include "Kismet/GameplayStatics.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Sound/SoundBase.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
@@ -71,6 +72,30 @@ ABallSwitch::ABallSwitch()
 		}
 		ClampMeshes.Add(Clamp);
 	}
+
+	// [Claude 12/25] Toggle のレバー（見た目だけ。最初は隠す。BuildLook で出し入れする）
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> LeverCylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> LeverSphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	auto MakeLeverPart = [this](const TCHAR* PartName, USceneComponent* Parent, UStaticMesh* Mesh)
+	{
+		UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(PartName);
+		Part->SetupAttachment(Parent);
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Part->SetGenerateOverlapEvents(false);
+		Part->SetVisibility(false);
+		if (Mesh)
+		{
+			Part->SetStaticMesh(Mesh);
+		}
+		return Part;
+	};
+	UStaticMesh* LeverCube = CubeMesh.Succeeded() ? CubeMesh.Object : nullptr;
+	LeverBaseMesh = MakeLeverPart(TEXT("LeverBase"), Root, LeverCube);
+	LeverHousingMesh = MakeLeverPart(TEXT("LeverHousing"), Root, LeverCube);
+	LeverPivot = CreateDefaultSubobject<USceneComponent>(TEXT("LeverPivot"));
+	LeverPivot->SetupAttachment(Root);
+	LeverHandleMesh = MakeLeverPart(TEXT("LeverHandle"), LeverPivot, LeverCylinderMesh.Succeeded() ? LeverCylinderMesh.Object : nullptr);
+	LeverKnobMesh = MakeLeverPart(TEXT("LeverKnob"), LeverPivot, LeverSphereMesh.Succeeded() ? LeverSphereMesh.Object : nullptr);
 
 	// 押される範囲: 板の上に高さ 60cm の箱。中身の判定は Tick で問い合わせるので、箱自体の当たり判定はなし
 	PressArea = CreateDefaultSubobject<UBoxComponent>(TEXT("PressArea"));
@@ -280,13 +305,108 @@ void ABallSwitch::BuildLook()
 	}
 
 	UpdateClampVisibility();
+
+	// [Claude 12/25] Toggle はレバーの見た目にする（板は隠すだけなので、Hit の当たり判定は残る）
+	const bool bLever = UsesLeverLook();
+	PlateMesh->SetVisibility(!bLever);
+	BaseMesh->SetVisibility(!bLever);
+	BuildLever(bLookPressed);
+}
+
+// [Claude 12/25] レバーの見た目。土台 → 付け根の箱 → その上の支点から棒と玉。どれも Cube/Cylinder/Sphere（100cm）を伸ばして作る
+void ABallSwitch::BuildLever(bool bLookPressed)
+{
+	const bool bLever = UsesLeverLook();
+	for (UStaticMeshComponent* Part : { LeverBaseMesh.Get(), LeverHousingMesh.Get(), LeverHandleMesh.Get(), LeverKnobMesh.Get() })
+	{
+		if (Part)
+		{
+			Part->SetVisibility(bLever);
+		}
+	}
+	if (!bLever || !LeverBaseMesh || !LeverHousingMesh || !LeverPivot || !LeverHandleMesh || !LeverKnobMesh)
+	{
+		return;
+	}
+
+	const FVector Center(PlateMesh->GetRelativeLocation().X, PlateMesh->GetRelativeLocation().Y, 0.f);
+	const FVector BaseSize = LeverBaseSize.ComponentMax(FVector(1.f));
+	const FVector HousingSize = LeverHousingSize.ComponentMax(FVector(1.f));
+
+	LeverBaseMesh->SetRelativeLocation(Center + FVector(0.f, 0.f, BaseSize.Z * 0.5f));
+	LeverBaseMesh->SetRelativeScale3D(BaseSize * 0.01f);
+
+	LeverHousingMesh->SetRelativeLocation(Center + FVector(0.f, 0.f, BaseSize.Z + HousingSize.Z * 0.5f));
+	LeverHousingMesh->SetRelativeScale3D(HousingSize * 0.01f);
+
+	// 支点は付け根の箱の上面。棒は支点から上に伸び、玉は棒の先
+	LeverPivot->SetRelativeLocation(Center + FVector(0.f, 0.f, BaseSize.Z + HousingSize.Z));
+	LeverHandleMesh->SetRelativeLocation(FVector(0.f, 0.f, LeverHandleLength * 0.5f));
+	LeverHandleMesh->SetRelativeScale3D(FVector(LeverHandleDiameter, LeverHandleDiameter, LeverHandleLength) * 0.01f);
+	LeverKnobMesh->SetRelativeLocation(FVector(0.f, 0.f, LeverHandleLength));
+	LeverKnobMesh->SetRelativeScale3D(FVector(LeverKnobDiameter * 0.01f));
+
+	// 倒れる向き: OFF は -X（画面の左）、ON は +X（画面の右）（Pitch が正だと上向きの棒は -X に倒れる）
+	LeverPitchTarget = bLookPressed ? -LeverTiltAngle : LeverTiltAngle;
+	const UWorld* World = GetWorld();
+	const bool bGame = World && World->IsGameWorld();
+	if (!bGame || !bLeverPitchReady || bRestoring || LeverSwingSpeed <= 0.f)
+	{
+		LeverPitchNow = LeverPitchTarget;
+		bLeverPitchReady = bGame;
+	}
+	float CameraYaw = 0.f;
+	LeverYawNow = (bGame && bLeverFaceCamera && ComputeCameraLeverYaw(CameraYaw)) ? CameraYaw : LeverYaw;
+	ApplyLeverRotation();
+
+	// 色
+	auto Paint = [this](UStaticMeshComponent* Part, TObjectPtr<UMaterialInstanceDynamic>& Inst, const FLinearColor& Color)
+	{
+		if (LookMaterial && (Inst == nullptr || Inst->Parent != LookMaterial))
+		{
+			Inst = UMaterialInstanceDynamic::Create(LookMaterial, this);
+		}
+		if (Inst)
+		{
+			Inst->SetVectorParameterValue(SwitchColorParamName, Color);
+			Part->SetMaterial(0, Inst);
+		}
+	};
+	Paint(LeverBaseMesh, LeverBaseMaterialInst, LeverBaseColor);
+	Paint(LeverHousingMesh, LeverHousingMaterialInst, LeverHousingColor);
+	Paint(LeverHandleMesh, LeverHandleMaterialInst, LeverHandleColor);
+	const FLinearColor StateColor = bActive ? ColorActive : (bLookPressed ? ColorWaitingGroup : ColorReleased);
+	Paint(LeverKnobMesh, LeverKnobMaterialInst, bLeverKnobShowsState ? StateColor : LeverKnobColor);
+}
+
+// [Claude 12/25] 土台・付け根は向きだけ、棒と玉は「倒してから向きを回す」（FRotator は Pitch の後に Yaw がかかる）
+void ABallSwitch::ApplyLeverRotation()
+{
+	if (!LeverBaseMesh || !LeverHousingMesh || !LeverPivot) return;
+	LeverBaseMesh->SetRelativeRotation(FRotator(0.f, LeverYawNow, 0.f));
+	LeverHousingMesh->SetRelativeRotation(FRotator(0.f, LeverYawNow, 0.f));
+	LeverPivot->SetRelativeRotation(FRotator(LeverPitchNow, LeverYawNow, 0.f));
+}
+
+// [Claude 12/25] カメラの右の向きを、アクターの床の面（XY）に写して、その向きをレバーの X にする
+bool ABallSwitch::ComputeCameraLeverYaw(float& OutYaw) const
+{
+	const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
+	if (Cam == nullptr) return false;
+	const FVector RightWorld = FRotationMatrix(Cam->GetCameraRotation()).GetUnitAxis(EAxis::Y);
+	FVector RightLocal = GetActorTransform().InverseTransformVectorNoScale(RightWorld);
+	RightLocal.Z = 0.f;
+	if (RightLocal.SizeSquared() < 0.01f) return false; // カメラの右がスイッチの真上・真下を向いている
+	OutYaw = FMath::RadiansToDegrees(FMath::Atan2(RightLocal.Y, RightLocal.X));
+	return true;
 }
 
 void ABallSwitch::UpdateClampVisibility()
 {
 	const UWorld* World = GetWorld();
 	const bool bGame = World && World->IsGameWorld();
-	const bool bShow = bShowClampsWhenLocked
+	// [Claude 12/25] レバーの見た目のときは金具を出さない
+	const bool bShow = bShowClampsWhenLocked && !UsesLeverLook()
 		&& (bGame ? (Mode == EBallSwitchMode::Once && bPressed) : bPreviewClampsInEditor);
 	for (UStaticMeshComponent* Clamp : ClampMeshes)
 	{
@@ -384,6 +504,27 @@ void ABallSwitch::Tick(float DeltaSeconds)
 	{
 		SetActorTickEnabled(false);
 		return;
+	}
+
+	// [Claude 12/25] レバーを倒れたい角度へ少しずつ回し、カメラの向きに合わせて画面の左右に倒れるようにする
+	if (UsesLeverLook() && LeverPivot)
+	{
+		bool bChanged = false;
+		if (!FMath::IsNearlyEqual(LeverPitchNow, LeverPitchTarget))
+		{
+			LeverPitchNow = FMath::FInterpConstantTo(LeverPitchNow, LeverPitchTarget, DeltaSeconds, LeverSwingSpeed);
+			bChanged = true;
+		}
+		float CameraYaw = 0.f;
+		if (bLeverFaceCamera && ComputeCameraLeverYaw(CameraYaw) && FMath::Abs(FMath::FindDeltaAngleDegrees(LeverYawNow, CameraYaw)) > 0.1f)
+		{
+			LeverYawNow = CameraYaw;
+			bChanged = true;
+		}
+		if (bChanged)
+		{
+			ApplyLeverRotation();
+		}
 	}
 
 	if (Mode == EBallSwitchMode::Toggle || Mode == EBallSwitchMode::Reset)
